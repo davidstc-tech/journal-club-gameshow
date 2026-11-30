@@ -44,22 +44,31 @@ and nothing is stored anywhere.
 
 ---
 
+## It's already live
+
+**Host screen → https://davidstc-tech.github.io/journal-club-gameshow/host.html**
+
+That's the only link you need. Players never type anything — they scan the QR code.
+
+Deployed from GitHub Pages (repo: `davidstc-tech/journal-club-gameshow`, branch `main`).
+Pushing to `main` redeploys in about a minute.
+
+### Optional: serve it from bceagleindex.com
+
+The domain sits on Cloudflare DNS. Two steps:
+
+1. **Cloudflare dashboard** → `bceagleindex.com` → DNS → Add record:
+   - Type **CNAME**, Name **`quiz`**, Target **`davidstc-tech.github.io`**
+   - Proxy status: **DNS only** (grey cloud — the orange cloud blocks GitHub's certificate check)
+2. **GitHub** → repo → Settings → Pages → Custom domain → `quiz.bceagleindex.com` → Save.
+   Tick *Enforce HTTPS* once the certificate is issued (a few minutes).
+
+The apex `bceagleindex.com` currently points at Render; using the `quiz` subdomain leaves
+that untouched.
+
 ## Running it
 
-### 1. Put the files on a web address
-
-Phones need a URL they can reach, so the files have to be hosted (opening `host.html` from your
-Finder won't let anyone join). Upload all five files to any static host:
-
-- **GitHub Pages** — free, works with a custom domain. Push the folder to a repo, Settings →
-  Pages → deploy from branch.
-- **Cloudflare Pages / Netlify** — drag the folder onto their dashboard.
-- **Your own domain** — drop the files in any folder served over **HTTPS**.
-
-> HTTPS matters: browsers block the peer connection on plain `http://` for anything that
-> isn't localhost.
-
-### 2. On the day
+### On the day
 
 1. Open **`host.html`** on the projector. A room code and QR code appear.
 2. Everyone scans the QR (or types the short URL + 4-letter code) and picks a name.
@@ -70,7 +79,7 @@ Finder won't let anyone join). Upload all five files to any static host:
 Or use the buttons at the bottom. The question auto-reveals when the timer runs out
 or when everyone has answered.
 
-### 3. Rehearsing
+### Rehearsing
 
 - `host.html?q=12` — start at question 12
 - `host.html?q=28&seed=5000` — start at the wager round with everyone on 5000 points
