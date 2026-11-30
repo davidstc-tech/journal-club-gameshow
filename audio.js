@@ -8,9 +8,13 @@
 const Sound = (() => {
   let ctx = null;
   let master = null;
+  let bedBus = null;
   let muted = false;
   let cueNodes = [];
   let cueTimer = null;
+
+  // background bed
+  const BED = { on: false, want: true, timer: null, next: 0, bar: 0, level: 1 };
 
   function ready() {
     if (!ctx) {
@@ -20,6 +24,9 @@ const Sound = (() => {
       master = ctx.createGain();
       master.gain.value = 0.9;
       master.connect(ctx.destination);
+      bedBus = ctx.createGain();
+      bedBus.gain.value = 0;
+      bedBus.connect(master);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -28,7 +35,7 @@ const Sound = (() => {
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 
   // one oscillator note
-  function note(freq, t, dur, { type = 'triangle', gain = 0.2, glide = 0 } = {}) {
+  function note(freq, t, dur, { type = 'triangle', gain = 0.2, glide = 0, bus = null, attack = 0.012 } = {}) {
     if (!ctx || muted) return null;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -36,9 +43,9 @@ const Sound = (() => {
     o.frequency.setValueAtTime(freq, t);
     if (glide) o.frequency.exponentialRampToValueAtTime(Math.max(20, glide), t + dur);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(gain, t + 0.012);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(master);
+    o.connect(g).connect(bus || master);
     o.start(t);
     o.stop(t + dur + 0.05);
     return o;
@@ -196,10 +203,117 @@ const Sound = (() => {
     }
   }
 
+  // ---------- background bed ----------
+  // A slow four-bar vamp that loops under the board: soft bass, a breathing pad
+  // and the occasional bell. Original, written to sit under conversation —
+  // it ducks when a clue is up and gets out of the way entirely for Final.
+
+  const BED_BPM = 84;
+  const BED_BEAT = 60 / BED_BPM;
+  const BED_BAR = BED_BEAT * 4;
+
+  // i9 – VI maj7 – III maj7 – VII 6, in A minor
+  const BED_PROG = [
+    { root: 33, pad: [57, 60, 64], bell: 72 },
+    { root: 29, pad: [53, 57, 60], bell: 69 },
+    { root: 36, pad: [52, 55, 59], bell: 67 },
+    { root: 31, pad: [55, 59, 62], bell: 71 }
+  ];
+
+  function bedBar(t, n) {
+    const ch = BED_PROG[n % BED_PROG.length];
+
+    // bass: root on 1, fifth-ish lift on 3
+    note(mtof(ch.root), t, BED_BEAT * 1.9, { type: 'triangle', gain: 0.10, bus: bedBus });
+    note(mtof(ch.root + 12), t + BED_BEAT * 2, BED_BEAT * 1.6, { type: 'triangle', gain: 0.055, bus: bedBus });
+
+    // pad: slow swell across the whole bar
+    ch.pad.forEach((m, i) => {
+      note(mtof(m), t + i * 0.02, BED_BAR * 1.05, {
+        type: 'sine', gain: 0.040, bus: bedBus, attack: 0.5
+      });
+    });
+
+    // bell, every other bar, light and late
+    if (n % 2 === 1) {
+      note(mtof(ch.bell), t + BED_BEAT * 2.5, 1.1, { type: 'sine', gain: 0.035, bus: bedBus });
+      note(mtof(ch.bell + 7), t + BED_BEAT * 3.25, 0.9, { type: 'sine', gain: 0.022, bus: bedBus });
+    }
+  }
+
+  function bedPump() {
+    if (!ctx || !BED.on) return;
+    const horizon = ctx.currentTime + 1.2;
+    if (BED.next < ctx.currentTime) BED.next = ctx.currentTime + 0.06;
+    while (BED.next < horizon) {
+      bedBar(BED.next, BED.bar++);
+      BED.next += BED_BAR;
+    }
+  }
+
+  function bedGain() {
+    return (BED.want && !muted) ? 0.9 * BED.level : 0;
+  }
+
+  function bedApply(ramp = 0.6) {
+    if (!bedBus || !ctx) return;
+    const t = ctx.currentTime;
+    bedBus.gain.cancelScheduledValues(t);
+    bedBus.gain.setValueAtTime(bedBus.gain.value, t);
+    bedBus.gain.linearRampToValueAtTime(bedGain(), t + ramp);
+  }
+
+  // nothing is scheduled unless the bed is actually going to be heard
+  function bedAudible() { return BED.on && BED.want && !muted && BED.level > 0; }
+
+  function bedSync() {
+    if (!ctx) return;
+    if (bedAudible()) {
+      if (!BED.timer) {
+        BED.next = ctx.currentTime + 0.1;
+        bedPump();
+        BED.timer = setInterval(bedPump, 250);
+      }
+    } else if (BED.timer) {
+      clearInterval(BED.timer);
+      BED.timer = null;
+    }
+  }
+
+  // level: 1 = full (board), ~0.3 = ducked (clue on screen), 0 = out of the way
+  function bedStart(level = 1) {
+    if (!ready()) return;
+    BED.level = level;
+    BED.on = true;
+    bedSync();
+    bedApply();
+  }
+
+  function bedSet(level) {
+    if (!ready()) return;
+    BED.level = level;
+    BED.on = level > 0;
+    bedApply(level === 0 ? 0.35 : 0.7);
+    // let the tail ring out before the scheduler goes quiet
+    if (level === 0) setTimeout(bedSync, 900); else bedSync();
+  }
+
+  function bedStop() { bedSet(0); }
+
+  function setMusic(v) {
+    BED.want = !!v;
+    bedApply(0.4);
+    if (BED.want) bedSync();
+    else setTimeout(bedSync, 900);
+    return BED.want;
+  }
+
   function setMuted(v) {
     muted = !!v;
     if (muted) stopCountdown();
     if (master && ctx) master.gain.setValueAtTime(muted ? 0 : 0.9, ctx.currentTime);
+    bedApply(0.2);
+    if (muted) setTimeout(bedSync, 300); else bedSync();
     return muted;
   }
 
@@ -207,6 +321,8 @@ const Sound = (() => {
     unlock: ready,
     select, correct, wrong, dailyDouble, reveal, fanfare,
     countdown, stopCountdown, setMuted,
-    get muted() { return muted; }
+    bedStart, bedSet, bedStop, setMusic,
+    get muted() { return muted; },
+    get music() { return BED.want; }
   };
 })();

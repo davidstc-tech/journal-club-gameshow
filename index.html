@@ -15,6 +15,7 @@
     <div class="spacer"></div>
     <span class="roompill" id="roompill">starting room…</span>
     <button id="btn-final" class="hide">Final Jeopardy</button>
+    <button id="btn-music">♪ Music on</button>
     <button id="btn-mute">🔊 Sound on</button>
     <button id="btn-new" class="hide">New game</button>
   </div>
@@ -307,6 +308,7 @@
   function renderBoard() {
     S.phase = 'board';
     S.cur = null;
+    Sound.bedSet(1);          // board up — music comes back to full
     stage.innerHTML = '';
     const b = el('div', 'board');
 
@@ -367,6 +369,7 @@
   // ============================ DAILY DOUBLE ============================
   function renderDailyDouble() {
     S.phase = 'dd';
+    Sound.bedSet(0.28);
     stage.innerHTML = '';
     const t = S.teams[S.turn];
     const max = Math.max(t.score, 1000);
@@ -415,6 +418,7 @@
   // ============================ CLUE ============================
   function renderClue() {
     S.phase = 'clue';
+    Sound.bedSet(0.28);       // duck under the clue so you can read it out
     const { clue, value, isDD, wager } = S.cur;
     stage.innerHTML = '';
 
@@ -588,6 +592,7 @@
   // ============================ FINAL JEOPARDY ============================
   function renderFinalWager() {
     S.phase = 'final-wager';
+    Sound.bedSet(0.28);
     S.revealed = false;
     S.buzzOpen = false;
     S.answering = null;
@@ -652,6 +657,7 @@
 
   function renderFinalClue() {
     S.phase = 'final-clue';
+    Sound.bedStop();          // the countdown cue owns this moment
     S.revealed = false;
     S.choices = {};
     stage.innerHTML = '';
@@ -711,6 +717,7 @@
 
   function renderFinalJudge() {
     S.phase = 'final-judge';
+    Sound.bedSet(0.28);
     stage.innerHTML = '';
     const wrap = el('div', 'clue');
 
@@ -819,6 +826,7 @@
     stage.appendChild(c);
     renderScores();
     Sound.fanfare();
+    setTimeout(() => Sound.bedSet(0.5), 2600);   // music drifts back after the fanfare
     pushAll();
   }
 
@@ -827,10 +835,22 @@
     const m = Sound.setMuted(!Sound.muted);
     $('btn-mute').textContent = m ? '🔇 Sound off' : '🔊 Sound on';
   };
+  $('btn-music').onclick = () => {
+    Sound.unlock();
+    const on = Sound.setMusic(!Sound.music);
+    $('btn-music').textContent = on ? '♪ Music on' : '♪ Music off';
+  };
   $('btn-final').onclick = () => {
     if (S.phase === 'board' || S.phase === 'clue') { Sound.stopCountdown(); renderFinalWager(); }
   };
   $('btn-new').onclick = () => { Sound.stopCountdown(); renderSetup(); };
+
+  // browsers hold audio until the page is touched — start the bed on the first click
+  document.addEventListener('pointerdown', function kick() {
+    document.removeEventListener('pointerdown', kick);
+    Sound.unlock();
+    if (!Sound.muted && Sound.music) Sound.bedSet(S.phase === 'setup' ? 0.7 : 1);
+  }, { once: true });
 
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;

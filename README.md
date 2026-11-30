@@ -87,12 +87,26 @@ manually when a clue opens to the steal. The game plays exactly the same, just s
 All sound is **synthesized live in the browser** with Web Audio — there are no audio files to
 load, so nothing breaks on a bad connection.
 
-The 30-second Final Jeopardy countdown is an **original composition written for this game**.
-It is deliberately *not* the Jeopardy! theme ("Think!" by Merv Griffin), which is copyrighted.
-Same job — ticking clock, rising tension, bell at zero — different tune.
+**Background music.** A slow four-bar vamp loops under the board: soft bass, a breathing pad,
+the occasional bell. It is mixed to sit *under* conversation, and it handles itself:
 
-Sound effects: tile select, correct, wrong, Daily Double sting, reveal, and a winner's fanfare.
-Press `m` or the button to mute. Audio starts on the first click, as browsers require.
+| | |
+|---|---|
+| Lobby and board | full level |
+| A clue is up | ducks to about a quarter, so you can read it out |
+| Final Jeopardy countdown | drops out entirely — the countdown cue owns that moment |
+| After the winner's fanfare | drifts back in at half level |
+
+**The countdown** is a 30-second **original composition written for this game**. It is
+deliberately *not* the Jeopardy! theme ("Think!" by Merv Griffin), which is copyrighted.
+Same job — ticking clock, rising tension, bell at zero — different tune. If you want the real
+thing, play it off your phone and turn the music off here.
+
+**Two separate controls**, top right. **Music** kills just the background bed and keeps the
+sound effects — the first thing to reach for if the room finds it distracting. **Sound** (or
+the `m` key) mutes everything. Audio starts on your first click, as browsers require.
+
+Sound effects: tile select, correct, wrong, Daily Double sting, reveal, winner's fanfare.
 
 ---
 
