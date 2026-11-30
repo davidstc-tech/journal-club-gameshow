@@ -2,393 +2,608 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0a0b14">
-<title>Journal Club Gameshow</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#060ce9">
+<title>Journal Club Jeopardy</title>
 <link rel="stylesheet" href="style.css">
-<style>
-  body {
-    min-height: 100vh;
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-  }
-  .bar {
-    display: flex; align-items: center; gap: 10px;
-    padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
-    border-bottom: 1px solid var(--line);
-  }
-  .bar .spacer { flex: 1; }
-  .me { font-weight: 750; font-size: 16px; }
-  .sc { font-weight: 850; font-variant-numeric: tabular-nums; font-size: 18px; }
-  .sc small { color: var(--muted); font-weight: 600; font-size: 12px; display: block; text-align: right; letter-spacing: .08em; text-transform: uppercase; }
-
-  main {
-    flex: 1;
-    padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
-    display: flex; flex-direction: column;
-  }
-  .center { flex: 1; display: grid; place-content: center; text-align: center; gap: 14px; }
-  .center h2 { font-size: 27px; }
-  .center p { color: var(--muted); font-size: 17px; line-height: 1.5; margin: 0; max-width: 32ch; }
-
-  .big { font-size: 56px; line-height: 1; font-weight: 850; }
-
-  /* name form */
-  .form { display: grid; gap: 14px; max-width: 420px; margin: 0 auto; width: 100%; }
-  .form h2 { font-size: 25px; text-align: center; }
-  .form p { color: var(--muted); font-size: 15px; text-align: center; margin: 0 0 4px; }
-  .form button { padding: 17px; font-size: 18px; }
-
-  /* answer pad */
-  .pad { display: grid; gap: 12px; flex: 1; align-content: center; }
-  .pad.four { grid-template-rows: repeat(4, minmax(68px, 1fr)); }
-  .pad.two { grid-template-rows: repeat(2, minmax(100px, 1fr)); }
-  .ans {
-    display: flex; align-items: center; justify-content: center; gap: 12px;
-    border-radius: 20px; font-size: 30px; font-weight: 850; color: #0a0b14;
-    border: 0; width: 100%; height: 100%;
-    box-shadow: 0 8px 22px rgba(0,0,0,.35);
-  }
-  .ans[data-k="0"] { background: var(--a); }
-  .ans[data-k="1"] { background: var(--b); }
-  .ans[data-k="2"] { background: var(--c); }
-  .ans[data-k="3"] { background: var(--d); }
-  .ans.faded { opacity: .22; }
-  .ans.picked { outline: 5px solid #fff; outline-offset: -5px; }
-
-  .qhint { text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 14px; line-height: 1.4; }
-  .qhint b { color: var(--ink); }
-
-  /* result */
-  .result { flex: 1; display: grid; place-content: center; text-align: center; gap: 12px; }
-  .verdict { font-size: 40px; font-weight: 850; }
-  .verdict.ok { color: var(--ok); }
-  .verdict.no { color: var(--bad); }
-  .delta { font-size: 30px; font-weight: 800; }
-  .answertext {
-    margin-top: 6px; padding: 16px 18px; border-radius: 16px;
-    background: var(--panel); border: 1px solid var(--line);
-    font-size: 16px; line-height: 1.4; max-width: 34ch;
-  }
-  .answertext span { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-2); font-weight: 800; margin-bottom: 6px; }
-
-  /* wager */
-  .wager { display: grid; gap: 18px; max-width: 420px; margin: auto; width: 100%; text-align: center; }
-  .wager h2 { font-size: 25px; }
-  .wager .amount { font-size: 52px; font-weight: 850; font-variant-numeric: tabular-nums; }
-  input[type=range] { width: 100%; accent-color: var(--accent); height: 36px; }
-  .quick { display: flex; gap: 8px; }
-  .quick button { flex: 1; padding: 12px 0; font-size: 15px; }
-
-  .lbmini { display: grid; gap: 8px; width: 100%; max-width: 420px; margin: 18px auto 0; }
-  .lbmini div {
-    display: flex; justify-content: space-between; gap: 12px;
-    padding: 12px 16px; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 12px; font-size: 16px;
-  }
-  .lbmini div.me { border-color: var(--accent); }
-  .lbmini b { font-variant-numeric: tabular-nums; }
-</style>
 </head>
 <body>
-<div class="bar">
-  <span class="pill"><i class="dot" id="dot"></i><span id="netlabel">connecting…</span></span>
-  <div class="spacer"></div>
-  <span class="me" id="me"></span>
-  <span class="sc" id="sc"></span>
+<div id="app">
+  <div class="topbar">
+    <span class="title">Journal Club Jeopardy</span>
+    <span class="muted" id="papermeta" style="font-size:13px"></span>
+    <div class="spacer"></div>
+    <button id="btn-final" class="hide">Final Jeopardy</button>
+    <button id="btn-mute">🔊 Sound on</button>
+    <button id="btn-new" class="hide">New game</button>
+  </div>
+
+  <div class="stage" id="stage"></div>
+
+  <div class="scores hide" id="scores"></div>
 </div>
 
-<main id="main">
-  <div class="center">
-    <h2>Connecting…</h2>
-    <p>Finding the game. Keep this page open.</p>
-  </div>
-</main>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
-<script src="net.js"></script>
+<script src="questions.js"></script>
+<script src="audio.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const main = $('main');
+  const stage = $('stage');
   const KEYS = ['A', 'B', 'C', 'D'];
+  const money = n => (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString();
 
-  const params = new URLSearchParams(location.search);
-  let code = (params.get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  $('papermeta').textContent = PAPER.journal;
 
-  let link = null;
-  let st = null;
-  let myName = '';
-  let sentChoice = null;
-  let localDeadline = 0;
-  let ticker = null;
+  const S = {
+    phase: 'setup',
+    teams: [],
+    turn: 0,
+    used: new Set(),
+    dd: null,
+    cur: null,        // {c, r, value, clue, isDD, wager}
+    order: [],        // team indices still eligible to answer this clue
+    oi: 0,
+    revealed: false,
+    finalWagers: [],
+    finalDone: []
+  };
 
-  try { myName = localStorage.getItem('jcpv-name') || ''; } catch (e) {}
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
 
-  // ---------- no room code: ask for one ----------
-  if (!code) { askCode(); } else { connect(); }
+  // ============================ SETUP ============================
+  function renderSetup() {
+    S.phase = 'setup';
+    $('scores').classList.add('hide');
+    $('btn-final').classList.add('hide');
+    $('btn-new').classList.add('hide');
 
-  function askCode() {
-    main.innerHTML = `
-      <div class="form">
-        <h2>Enter the room code</h2>
-        <p>It is on the big screen.</p>
-        <input id="cin" maxlength="6" autocapitalize="characters" autocomplete="off"
-               spellcheck="false" placeholder="ABCD"
-               style="text-align:center;font-size:34px;letter-spacing:.3em;font-weight:800">
-        <button class="btn-primary" id="cgo">Join</button>
-      </div>`;
-    const go = () => {
-      const v = $('cin').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (v.length < 3) return;
-      code = v;
-      history.replaceState(null, '', '?r=' + code);
-      connect();
-    };
-    $('cgo').onclick = go;
-    $('cin').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    $('cin').focus();
+    stage.innerHTML = '';
+    const c = el('div', 'center');
+    c.appendChild(el('h1', null, 'Journal Club Jeopardy'));
+    const p = el('p', null, PAPER.title);
+    c.appendChild(p);
+    c.appendChild(el('p', null, 'Add two to six teams. They take turns picking clues; the team in control answers first, and a miss opens it up to the others.'));
+
+    const box = el('div', 'setup');
+    const rows = el('div', null);
+    rows.id = 'teamrows';
+    box.appendChild(rows);
+
+    const add = el('button', null, '+ Add team');
+    add.onclick = () => { addRow(''); };
+    const go = el('button', 'btn-gold', 'Start game');
+    go.style.padding = '16px';
+    go.style.fontSize = '18px';
+    go.onclick = start;
+
+    const bar = el('div', 'srow');
+    bar.appendChild(add);
+    bar.appendChild(go);
+    box.appendChild(bar);
+    c.appendChild(box);
+    stage.appendChild(c);
+
+    addRow('Team 1');
+    addRow('Team 2');
+    addRow('Team 3');
+
+    function addRow(v) {
+      const rs = $('teamrows');
+      if (rs.children.length >= 6) return;
+      const row = el('div', 'srow');
+      row.style.marginBottom = '8px';
+      const i = document.createElement('input');
+      i.maxLength = 22;
+      i.value = v;
+      i.placeholder = 'Team name';
+      i.addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+      const x = el('button', null, '✕');
+      x.onclick = () => { if (rs.children.length > 2) row.remove(); };
+      row.appendChild(i);
+      row.appendChild(x);
+      rs.appendChild(row);
+    }
+
+    function start() {
+      const names = [...$('teamrows').querySelectorAll('input')]
+        .map(i => i.value.trim())
+        .filter(Boolean)
+        .slice(0, 6);
+      if (names.length < 2) return;
+      Sound.unlock();
+      S.teams = names.map(n => ({ name: n, score: 0 }));
+      S.turn = 0;
+      S.used = new Set();
+      // Daily Double hides somewhere in rows 2–5 (the $400–$1000 band)
+      S.dd = Math.floor(Math.random() * CATEGORIES.length) + '-' + (1 + Math.floor(Math.random() * 4));
+      S.finalWagers = S.teams.map(() => 0);
+      S.finalDone = S.teams.map(() => false);
+      $('scores').classList.remove('hide');
+      $('btn-final').classList.remove('hide');
+      $('btn-new').classList.remove('hide');
+      renderBoard();
+    }
   }
 
-  // ---------- transport ----------
-  function connect() {
-    renderWaiting('Connecting…', 'Finding room ' + code + '.');
-    link = Net.join(code, {
-      onOpen() {
-        $('dot').className = 'dot live';
-        $('netlabel').textContent = 'connected';
-        if (myName) link.send({ t: 'name', name: myName });
-      },
-      onClose() {
-        $('dot').className = 'dot off';
-        $('netlabel').textContent = 'reconnecting…';
-      },
-      onNoHost() {
-        $('dot').className = 'dot off';
-        $('netlabel').textContent = 'no host yet';
-      },
-      onMessage(m) { if (m.t === 'state') onState(m); }
+  // ============================ SCOREBOARD ============================
+  function renderScores(tags, activeOverride) {
+    const box = $('scores');
+    box.innerHTML = '';
+    const active = activeOverride != null ? activeOverride : (S.phase === 'gameover' ? -1 : S.turn);
+    S.teams.forEach((t, i) => {
+      const d = el('div', 'team' + (i === active ? ' active' : ''));
+      d.appendChild(el('div', 'nm', t.name));
+      const s = el('div', 'sc' + (t.score < 0 ? ' neg' : ''), money(t.score));
+      d.appendChild(s);
+      d.appendChild(el('span', 'tag', (tags && tags[i]) || (i === S.turn && S.phase === 'board' ? 'picks next' : '')));
+      box.appendChild(d);
     });
   }
 
-  // ---------- render on each state push ----------
-  function onState(m) {
-    const prev = st;
-    st = m;
-
-    $('me').textContent = m.name || '';
-    $('sc').innerHTML = m.named
-      ? '<small>' + (m.rank ? '#' + m.rank + ' of ' + m.of : 'score') + '</small>' + m.score.toLocaleString()
-      : '';
-
-    if (!m.named) { renderName(); return; }
-
-    const changed = !prev || prev.phase !== m.phase || prev.index !== m.index;
-
-    switch (m.phase) {
-      case 'lobby':
-        renderWaiting("You're in, " + m.name + '.', 'Look up at the screen — we start in a moment.');
-        break;
-      case 'intro':
-        renderWaiting(m.roundTitle || 'Next round', m.blurb || '');
-        break;
-      case 'wager':
-        if (changed) renderWager();
-        break;
-      case 'question':
-        if (changed) { sentChoice = null; renderPad(); }
-        else if (m.choice !== null && sentChoice === null) { sentChoice = m.choice; renderPad(); }
-        break;
-      case 'reveal':
-        renderResult();
-        break;
-      case 'leaderboard':
-      case 'final':
-        renderBoard();
-        break;
-    }
-  }
-
-  // ---------- name ----------
-  function renderName() {
-    if (main.dataset.view === 'name') return;
-    main.dataset.view = 'name';
-    main.innerHTML = `
-      <div class="form">
-        <h2>Pick a name</h2>
-        <p>It goes on the leaderboard. Keep it clean.</p>
-        <input id="nin" maxlength="18" autocomplete="off" placeholder="Your name">
-        <button class="btn-primary" id="ngo">I'm in</button>
-      </div>`;
-    $('nin').value = myName;
-    const go = () => {
-      const v = $('nin').value.trim().slice(0, 18);
-      if (!v) return;
-      myName = v;
-      try { localStorage.setItem('jcpv-name', v); } catch (e) {}
-      link.send({ t: 'name', name: v });
-      renderWaiting("You're in, " + v + '.', 'Look up at the screen.');
-    };
-    $('ngo').onclick = go;
-    $('nin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-  }
-
-  // ---------- waiting / info ----------
-  function renderWaiting(h, p) {
-    main.dataset.view = 'wait';
-    clearInterval(ticker);
-    main.innerHTML = '<div class="center"><h2></h2><p></p></div>';
-    main.querySelector('h2').textContent = h;
-    main.querySelector('p').textContent = p;
-  }
-
-  // ---------- answer pad ----------
-  function renderPad() {
-    main.dataset.view = 'pad';
-    clearInterval(ticker);
-    const n = st.labels.length;
-    const locked = st.choice !== null || sentChoice !== null;
-    const pick = st.choice !== null ? st.choice : sentChoice;
-
-    main.innerHTML =
-      '<div class="qhint" id="hint"></div>' +
-      '<div class="pad ' + (n === 2 ? 'two' : 'four') + '" id="pad"></div>';
-
-    const hint = $('hint');
-    if (locked) {
-      hint.innerHTML = '<b>Locked in.</b> Watch the screen.';
-    } else if (st.wagering) {
-      hint.innerHTML = '<b>' + st.wager.toLocaleString() + '</b> points on the line. Read the screen, then answer.';
-    } else {
-      hint.innerHTML = 'Answer on the screen — <b>faster is worth more</b>.';
-    }
-
-    const pad = $('pad');
-    st.labels.forEach((lab, k) => {
-      const b = document.createElement('button');
-      b.className = 'ans';
-      b.dataset.k = k;
-      b.textContent = lab;
-      if (locked) {
-        b.disabled = true;
-        if (k === pick) b.classList.add('picked'); else b.classList.add('faded');
-      } else {
-        b.onclick = () => {
-          sentChoice = k;
-          link.send({ t: 'answer', choice: k });
-          if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
-          renderPad();
-        };
-      }
-      pad.appendChild(b);
-    });
-
-    if (!locked && st.endsIn > 0) {
-      localDeadline = Date.now() + st.endsIn;
-      ticker = setInterval(() => {
-        const left = Math.ceil((localDeadline - Date.now()) / 1000);
-        if (left <= 0) { clearInterval(ticker); return; }
-        if (left <= 5 && main.dataset.view === 'pad' && sentChoice === null) {
-          hint.innerHTML = '<b>' + left + 's</b> left';
-        }
-      }, 250);
-    }
-  }
-
-  // ---------- reveal ----------
-  function renderResult() {
-    main.dataset.view = 'res';
-    clearInterval(ticker);
-    const ok = st.correct;
-    const noAnswer = st.choice === null;
-
-    main.innerHTML = `
-      <div class="result">
-        <div class="verdict ${ok ? 'ok' : 'no'}" id="v"></div>
-        <div class="delta" id="d"></div>
-        <div class="answertext" id="a"><span>Correct answer</span></div>
-      </div>`;
-
-    $('v').textContent = noAnswer ? 'No answer' : (ok ? 'Correct' : 'Not quite');
-    const d = st.delta;
-    $('d').textContent = d > 0 ? '+' + d.toLocaleString() : (d < 0 ? d.toLocaleString() : '+0');
-    $('d').style.color = d > 0 ? 'var(--ok)' : (d < 0 ? 'var(--bad)' : 'var(--muted)');
-    $('a').append(document.createTextNode(
-      (st.labels ? '' : '') + (st.answerText || '')
-    ));
-  }
-
-  // ---------- leaderboard ----------
+  // ============================ BOARD ============================
   function renderBoard() {
-    main.dataset.view = 'lb';
-    clearInterval(ticker);
-    const top = st.top || [];
-    main.innerHTML = `
-      <div class="center" style="flex:0;margin-bottom:4px">
-        <h2 id="lh"></h2>
-        <p id="lp"></p>
-      </div>
-      <div class="lbmini" id="lm"></div>`;
-    $('lh').textContent = st.final ? 'Final scores' : 'Leaderboard';
-    $('lp').textContent = st.rank
-      ? 'You are #' + st.rank + ' of ' + st.of + ' with ' + st.score.toLocaleString() + '.'
-      : '';
-    const lm = $('lm');
-    top.forEach((p, i) => {
-      const row = document.createElement('div');
-      if (p.name === st.name) row.className = 'me';
-      const a = document.createElement('span');
-      a.textContent = '#' + (i + 1) + '  ' + p.name;
-      const b = document.createElement('b');
-      b.textContent = p.score.toLocaleString();
-      row.append(a, b);
-      lm.appendChild(row);
+    S.phase = 'board';
+    S.cur = null;
+    stage.innerHTML = '';
+    const b = el('div', 'board');
+
+    const catrow = el('div', 'catrow');
+    CATEGORIES.forEach(cat => catrow.appendChild(el('div', 'cat', cat.name)));
+    b.appendChild(catrow);
+
+    VALUES.forEach((v, r) => {
+      const row = el('div', 'row');
+      CATEGORIES.forEach((cat, c) => {
+        const key = c + '-' + r;
+        const done = S.used.has(key);
+        const cell = el('button', 'cell' + (done ? ' done' : ''), done ? '' : '$' + v);
+        cell.disabled = done;
+        if (!done) cell.onclick = () => pick(c, r);
+        row.appendChild(cell);
+      });
+      b.appendChild(row);
     });
+
+    stage.appendChild(b);
+    renderScores();
+
+    if (S.used.size === CATEGORIES.length * VALUES.length) {
+      setTimeout(() => renderFinalWager(), 400);
+    }
   }
 
-  // ---------- wager ----------
-  function renderWager() {
-    main.dataset.view = 'wg';
-    clearInterval(ticker);
-    const max = Math.max(0, st.max || 0);
+  function pick(c, r) {
+    const key = c + '-' + r;
+    const clue = CATEGORIES[c].clues[r];
+    const isDD = key === S.dd;
+    S.cur = { c, r, key, value: VALUES[r], clue, isDD, wager: VALUES[r] };
+    S.revealed = false;
+    // the team in control answers first, then the others in turn order
+    S.order = [S.turn];
+    for (let i = 1; i < S.teams.length; i++) S.order.push((S.turn + i) % S.teams.length);
+    S.oi = 0;
 
-    if (st.staked) {
-      renderWaiting('Wager locked: ' + (st.wager || 0).toLocaleString(), 'Waiting for the question.');
-      return;
-    }
-    if (max === 0) {
-      link.send({ t: 'wager', amount: 0 });
-      renderWaiting('Nothing to wager', 'Answer anyway — a right answer still counts.');
-      return;
-    }
+    if (isDD) { Sound.dailyDouble(); renderDailyDouble(); }
+    else { Sound.select(); renderClue(); }
+  }
 
-    main.innerHTML = `
-      <div class="wager">
-        <h2>Final Virome</h2>
-        <p class="muted" style="margin:0">Stake up to ${max.toLocaleString()}. Right doubles it, wrong loses it.</p>
-        <div class="amount" id="wa">0</div>
-        <input type="range" id="wr" min="0" max="${max}" step="${Math.max(1, Math.round(max / 100))}" value="0">
-        <div class="quick">
-          <button class="btn-ghost" data-f="0">Nothing</button>
-          <button class="btn-ghost" data-f="0.5">Half</button>
-          <button class="btn-ghost" data-f="1">All in</button>
-        </div>
-        <button class="btn-primary" id="wgo" style="padding:17px;font-size:18px">Lock it in</button>
-      </div>`;
+  // ============================ DAILY DOUBLE ============================
+  function renderDailyDouble() {
+    S.phase = 'dd';
+    stage.innerHTML = '';
+    const t = S.teams[S.turn];
+    const max = Math.max(t.score, 1000);
 
-    const r = $('wr'), a = $('wa');
-    const paint = () => { a.textContent = Number(r.value).toLocaleString(); };
-    r.oninput = paint;
-    main.querySelectorAll('[data-f]').forEach(b => {
-      b.onclick = () => { r.value = Math.round(max * Number(b.dataset.f)); paint(); };
-    });
-    $('wgo').onclick = () => {
-      link.send({ t: 'wager', amount: Number(r.value) });
-      renderWaiting('Wager locked: ' + Number(r.value).toLocaleString(), 'Waiting for the question.');
+    const c = el('div', 'center');
+    c.appendChild(el('div', 'ddbanner', 'Daily Double'));
+    c.appendChild(el('h2', null, t.name + ' — how much do you risk?'));
+    c.appendChild(el('p', null, 'Up to ' + money(max) + '. Only ' + t.name + ' may answer; nobody can steal it.'));
+
+    const box = el('div', 'wagerbox');
+    const row = el('div', 'wrow');
+    const nm = el('div', 'nm', t.name);
+    nm.appendChild(el('small', null, 'currently ' + money(t.score)));
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.min = 0;
+    inp.max = max;
+    inp.value = Math.min(1000, max);
+    inp.style.textAlign = 'center';
+    inp.style.fontWeight = '800';
+    row.appendChild(nm);
+    row.appendChild(inp);
+    box.appendChild(row);
+
+    const go = el('button', 'btn-gold', 'Lock it in');
+    go.style.padding = '15px';
+    go.onclick = () => {
+      const v = Math.max(0, Math.min(max, Math.round(Number(inp.value) || 0)));
+      S.cur.wager = v;
+      S.order = [S.turn];   // no steals on a Daily Double
+      S.oi = 0;
+      renderClue();
     };
-    paint();
+    box.appendChild(go);
+    c.appendChild(box);
+    stage.appendChild(c);
+    renderScores();
+    inp.focus();
+    inp.select();
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
   }
+
+  // ============================ CLUE ============================
+  function renderClue() {
+    S.phase = 'clue';
+    const { clue, value, isDD, wager } = S.cur;
+    stage.innerHTML = '';
+
+    const wrap = el('div', 'clue');
+
+    const head = el('div', 'head');
+    head.appendChild(el('span', 'cat2', CATEGORIES[S.cur.c].name));
+    head.appendChild(el('span', 'val', isDD ? 'Daily Double · ' + money(wager) : money(value)));
+    const who = el('span', 'who');
+    who.id = 'who';
+    head.appendChild(who);
+    wrap.appendChild(head);
+
+    wrap.appendChild(el('div', 'qbox', clue.q));
+
+    const opts = el('div', 'opts');
+    opts.id = 'opts';
+    clue.options.forEach((text, k) => {
+      const o = el('button', 'opt');
+      o.dataset.k = k;
+      o.appendChild(el('span', 'k', KEYS[k]));
+      o.appendChild(el('span', null, text));
+      o.onclick = () => answer(k);
+      opts.appendChild(o);
+    });
+    wrap.appendChild(opts);
+
+    const why = el('div', 'why hide');
+    why.id = 'why';
+    wrap.appendChild(why);
+    const talk = el('div', 'talk hide');
+    talk.id = 'talk';
+    wrap.appendChild(talk);
+
+    const actions = el('div', 'actions');
+    actions.id = 'actions';
+    wrap.appendChild(actions);
+
+    stage.appendChild(wrap);
+    paintTurn();
+  }
+
+  function paintTurn() {
+    const who = $('who');
+    const actions = $('actions');
+    actions.innerHTML = '';
+
+    if (S.revealed) {
+      who.textContent = 'Answer revealed';
+      const back = el('button', 'btn-gold', 'Back to the board');
+      back.onclick = finishClue;
+      actions.appendChild(back);
+      actions.appendChild(el('span', 'hint', 'esc / space — back to the board'));
+      renderScores();
+      return;
+    }
+
+    const ti = S.order[S.oi];
+    const t = S.teams[ti];
+    who.textContent = (S.oi === 0 ? '' : 'Steal — ') + t.name + ' to answer';
+
+    const pass = el('button', null, S.oi === 0 ? 'No answer' : 'Pass');
+    pass.onclick = () => nextAnswerer(true);
+    actions.appendChild(pass);
+
+    const rev = el('button', null, 'Reveal answer');
+    rev.onclick = () => doReveal();
+    actions.appendChild(rev);
+
+    actions.appendChild(el('span', 'hint', 'click the option the team said · 1–4 keys work too'));
+
+    const tags = S.teams.map((_, i) =>
+      i === ti ? 'answering' : (i === S.turn ? 'has the board' : ''));
+    renderScores(tags, ti);
+  }
+
+  function answer(k) {
+    if (S.revealed) return;
+    const { clue, value, isDD, wager } = S.cur;
+    const stake = isDD ? wager : value;
+    const ti = S.order[S.oi];
+    const t = S.teams[ti];
+    const optEls = [...$('opts').children];
+
+    if (k === clue.answer) {
+      t.score += stake;
+      S.turn = ti;                       // winner takes control of the board
+      Sound.correct();
+      optEls[k].classList.add('correct');
+      doReveal(true);
+    } else {
+      t.score -= stake;
+      Sound.wrong();
+      optEls[k].classList.add('wrong');
+      optEls[k].disabled = true;
+      nextAnswerer(false);
+    }
+  }
+
+  function nextAnswerer(isPass) {
+    if (S.cur.isDD) { doReveal(); return; }
+    S.oi++;
+    if (S.oi >= S.order.length) { doReveal(); return; }
+    paintTurn();
+  }
+
+  function doReveal(alreadyMarked) {
+    if (S.revealed) return;
+    S.revealed = true;
+    const { clue } = S.cur;
+    if (!alreadyMarked) Sound.reveal();
+    const wrap = stage.querySelector('.clue');
+    if (wrap) wrap.classList.add('revealed');
+
+    [...$('opts').children].forEach(o => {
+      const k = Number(o.dataset.k);
+      o.disabled = true;
+      if (k === clue.answer) o.classList.add('correct');
+      else if (!o.classList.contains('wrong')) o.classList.add('dim');
+    });
+
+    const why = $('why');
+    why.innerHTML = '';
+    why.append(document.createTextNode(clue.why));
+    why.appendChild(el('span', 'cite', clue.cite));
+    why.classList.remove('hide');
+
+    if (clue.talk) {
+      const t = $('talk');
+      t.innerHTML = '';
+      t.appendChild(el('span', null, 'Discussion'));
+      t.append(document.createTextNode(clue.talk));
+      t.classList.remove('hide');
+    }
+    paintTurn();
+  }
+
+  function finishClue() {
+    S.used.add(S.cur.key);
+    renderBoard();
+  }
+
+  // ============================ FINAL JEOPARDY ============================
+  function renderFinalWager() {
+    S.phase = 'final-wager';
+    stage.innerHTML = '';
+    const c = el('div', 'center');
+    c.appendChild(el('h1', null, 'Final Jeopardy'));
+    c.appendChild(el('h2', null, FINAL.category));
+    c.appendChild(el('p', null, 'Each team wagers up to its own score before seeing the clue. A team on zero or less sits this one out.'));
+
+    const box = el('div', 'wagerbox');
+    const inputs = [];
+    S.teams.forEach((t, i) => {
+      const max = Math.max(0, t.score);
+      const row = el('div', 'wrow');
+      const nm = el('div', 'nm', t.name);
+      nm.appendChild(el('small', null, max > 0 ? 'up to ' + money(max) : 'cannot wager'));
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.min = 0;
+      inp.max = max;
+      inp.value = 0;
+      inp.disabled = max === 0;
+      inp.style.textAlign = 'center';
+      inp.style.fontWeight = '800';
+      inputs.push({ inp, max });
+      row.appendChild(nm);
+      row.appendChild(inp);
+      box.appendChild(row);
+    });
+
+    const go = el('button', 'btn-gold', 'Show the clue');
+    go.style.padding = '15px';
+    go.onclick = () => {
+      S.finalWagers = inputs.map(({ inp, max }) =>
+        Math.max(0, Math.min(max, Math.round(Number(inp.value) || 0)))
+      );
+      S.finalDone = S.teams.map(() => false);
+      renderFinalClue();
+    };
+    box.appendChild(go);
+    c.appendChild(box);
+    stage.appendChild(c);
+    renderScores();
+  }
+
+  function renderFinalClue() {
+    S.phase = 'final-clue';
+    stage.innerHTML = '';
+    const wrap = el('div', 'clue');
+
+    const head = el('div', 'head');
+    head.appendChild(el('span', 'cat2', 'Final Jeopardy · ' + FINAL.category));
+    const who = el('span', 'who', '30 seconds — write it down');
+    head.appendChild(who);
+    wrap.appendChild(head);
+
+    wrap.appendChild(el('div', 'qbox', FINAL.q));
+
+    const opts = el('div', 'opts');
+    FINAL.options.forEach((text, k) => {
+      const o = el('div', 'opt');
+      o.dataset.k = k;
+      o.appendChild(el('span', 'k', KEYS[k]));
+      o.appendChild(el('span', null, text));
+      opts.appendChild(o);
+    });
+    wrap.appendChild(opts);
+
+    const barWrap = el('div', 'actions');
+    barWrap.style.justifyContent = 'center';
+    const bar = el('div', 'timerbar');
+    const fill = el('i');
+    bar.appendChild(fill);
+    barWrap.appendChild(bar);
+    wrap.appendChild(barWrap);
+
+    const actions = el('div', 'actions');
+    const rev = el('button', 'btn-gold', 'Reveal the answer');
+    rev.onclick = () => { Sound.stopCountdown(); clearInterval(tk); renderFinalJudge(); };
+    actions.appendChild(rev);
+    actions.appendChild(el('span', 'hint', 'countdown music is an original cue, not the TV theme'));
+    wrap.appendChild(actions);
+
+    stage.appendChild(wrap);
+    renderScores(S.teams.map((_, i) => S.finalWagers[i] ? 'wagered ' + money(S.finalWagers[i]) : ''));
+
+    const total = 30000;
+    const end = Date.now() + total;
+    Sound.countdown(30, () => { if (S.phase === 'final-clue') { who.textContent = "Time's up"; } });
+    const tk = setInterval(() => {
+      const left = Math.max(0, end - Date.now());
+      fill.style.width = (left / total * 100) + '%';
+      if (left <= 0) clearInterval(tk);
+      else if (S.phase === 'final-clue') who.textContent = Math.ceil(left / 1000) + ' seconds';
+    }, 200);
+  }
+
+  function renderFinalJudge() {
+    S.phase = 'final-judge';
+    stage.innerHTML = '';
+    const wrap = el('div', 'clue');
+
+    const head = el('div', 'head');
+    head.appendChild(el('span', 'cat2', 'Final Jeopardy · the answer'));
+    wrap.appendChild(head);
+
+    wrap.appendChild(el('div', 'qbox', FINAL.options[FINAL.answer]));
+
+    const why = el('div', 'why');
+    why.append(document.createTextNode(FINAL.why));
+    why.appendChild(el('span', 'cite', FINAL.cite));
+    wrap.appendChild(why);
+
+    if (FINAL.talk) {
+      const t = el('div', 'talk');
+      t.appendChild(el('span', null, 'Discussion'));
+      t.append(document.createTextNode(FINAL.talk));
+      wrap.appendChild(t);
+    }
+
+    const judge = el('div', 'judge');
+    judge.style.margin = '0 auto';
+    S.teams.forEach((t, i) => {
+      const row = el('div', 'jrow');
+      row.id = 'j' + i;
+      const nm = el('div', 'nm', t.name);
+      nm.appendChild(el('small', null, 'wagered ' + money(S.finalWagers[i])));
+      row.appendChild(nm);
+      const ok = el('button', 'btn-ok', '✓ Right');
+      const no = el('button', 'btn-bad', '✗ Wrong');
+      const skip = el('button', null, 'No answer');
+      ok.onclick = () => settle(i, 1, row);
+      no.onclick = () => settle(i, -1, row);
+      skip.onclick = () => settle(i, 0, row);
+      row.appendChild(ok);
+      row.appendChild(no);
+      row.appendChild(skip);
+      judge.appendChild(row);
+    });
+    wrap.appendChild(judge);
+
+    const actions = el('div', 'actions');
+    const done = el('button', 'btn-gold', 'Final scores');
+    done.onclick = renderGameOver;
+    actions.appendChild(done);
+    wrap.appendChild(actions);
+
+    stage.appendChild(wrap);
+    Sound.reveal();
+    renderScores();
+  }
+
+  function settle(i, dir, row) {
+    if (S.finalDone[i]) return;
+    S.finalDone[i] = true;
+    if (dir === 1) { S.teams[i].score += S.finalWagers[i]; Sound.correct(); }
+    else if (dir === -1) { S.teams[i].score -= S.finalWagers[i]; Sound.wrong(); }
+    row.classList.add('done');
+    [...row.querySelectorAll('button')].forEach(b => b.disabled = true);
+    renderScores();
+  }
+
+  function renderGameOver() {
+    S.phase = 'gameover';
+    stage.innerHTML = '';
+    const best = Math.max(...S.teams.map(t => t.score));
+    const winners = S.teams.filter(t => t.score === best);
+
+    const c = el('div', 'center');
+    c.appendChild(el('h1', null, 'Final scores'));
+    c.appendChild(el('div', 'winner',
+      winners.length > 1
+        ? 'Tie — ' + winners.map(w => w.name).join(' & ')
+        : '🏆 ' + winners[0].name));
+
+    const box = el('div', 'judge');
+    [...S.teams].sort((a, b) => b.score - a.score).forEach((t, ix) => {
+      const row = el('div', 'jrow');
+      row.style.gridTemplateColumns = '48px 1fr auto';
+      row.appendChild(el('div', 'nm', '#' + (ix + 1)));
+      row.appendChild(el('div', 'nm', t.name));
+      const s = el('div', 'nm', money(t.score));
+      s.style.fontSize = '22px';
+      s.style.color = t.score < 0 ? 'var(--bad)' : 'var(--gold-bright)';
+      row.appendChild(s);
+      box.appendChild(row);
+    });
+    c.appendChild(box);
+
+    const again = el('button', 'btn-gold', 'New game');
+    again.style.padding = '15px 30px';
+    again.onclick = () => renderSetup();
+    c.appendChild(again);
+
+    stage.appendChild(c);
+    renderScores();
+    Sound.fanfare();
+  }
+
+  // ============================ CONTROLS ============================
+  $('btn-mute').onclick = () => {
+    const m = Sound.setMuted(!Sound.muted);
+    $('btn-mute').textContent = m ? '🔇 Sound off' : '🔊 Sound on';
+  };
+  $('btn-final').onclick = () => {
+    if (S.phase === 'board' || S.phase === 'clue') { Sound.stopCountdown(); renderFinalWager(); }
+  };
+  $('btn-new').onclick = () => { Sound.stopCountdown(); renderSetup(); };
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (S.phase === 'clue') {
+      if (!S.revealed && ['1', '2', '3', '4'].includes(e.key)) { answer(Number(e.key) - 1); return; }
+      if (e.key === 'Escape' || e.code === 'Space') {
+        e.preventDefault();
+        if (S.revealed) finishClue(); else doReveal();
+      }
+    }
+    if (e.key === 'm' || e.key === 'M') $('btn-mute').click();
+  });
+
+  renderSetup();
 })();
 </script>
 </body>
