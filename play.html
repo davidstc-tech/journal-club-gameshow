@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#060ce9">
 <title>Journal Club Jeopardy — Team</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <style>
   body { overflow: auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
   .bar {
@@ -98,7 +98,7 @@
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
-<script src="net.js?v=4"></script>
+<script src="net.js?v=5"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -170,7 +170,10 @@
 
     switch (m.phase) {
       case 'lobby':
-        waiting(m.team.name, 'You’re in. Watch the big screen — the game starts shortly.');
+        waiting(m.team.name,
+          'You’re in. This phone answers for ' + m.team.name +
+          '. Watch the big screen — the game starts shortly.');
+        main.querySelector('.mid').appendChild(changeTeamButton());
         break;
       case 'board':
         waiting(m.team.name,
@@ -199,29 +202,24 @@
 
   // ---------- team picker ----------
   function renderPick() {
-    const key = 'pick|' + (st.teams || []).map(t => t.name).join(',');
+    const key = 'pick|' + (st.teams || []).map(t => t.name + ':' + (t.phones || 0)).join(',');
     if (key === view) return;
     view = key;
     main.innerHTML = '';
     const wrap = el('div', null);
     wrap.style.cssText = 'flex:1;display:flex;flex-direction:column;justify-content:center';
-    const h = el('h2', null, 'Join a team');
+
+    const h = el('h2', null, 'Name your team');
     h.style.cssText = 'text-align:center;margin-bottom:6px';
-    const p = el('p', null, 'Tap your team, or make a new one.');
-    p.style.cssText = 'text-align:center;color:var(--muted);margin:0 0 18px';
+    const p = el('p', null, 'This phone will answer for that team.');
+    p.style.cssText = 'text-align:center;color:var(--muted);margin:0 0 16px';
     wrap.appendChild(h); wrap.appendChild(p);
 
-    const list = el('div', 'list');
-    (st.teams || []).forEach((t, i) => {
-      const b = el('button', null, t.name);
-      b.onclick = () => { link.send({ t: 'join', team: i }); };
-      list.appendChild(b);
-    });
-    wrap.appendChild(list);
-
+    // creating your own team is the normal thing to do, so it goes first
     const f = el('div', 'form');
+    f.style.marginTop = '0';
     const i = document.createElement('input');
-    i.maxLength = 22; i.placeholder = 'New team name';
+    i.maxLength = 22; i.placeholder = 'e.g. The Keratinocytes';
     const b = el('button', 'btn-gold', 'Create team');
     const go = () => {
       const v = i.value.trim().slice(0, 22);
@@ -233,7 +231,35 @@
     i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
     f.appendChild(i); f.appendChild(b);
     wrap.appendChild(f);
+
+    const teams = st.teams || [];
+    if (teams.length) {
+      const or = el('p', null, 'Already on a team? Only tap below if you are sharing with someone who has already joined.');
+      or.style.cssText = 'text-align:center;color:var(--muted);font-size:14px;margin:22px 0 10px;line-height:1.4';
+      wrap.appendChild(or);
+
+      const list = el('div', 'list');
+      teams.forEach((t, i2) => {
+        const bb = el('button', null, t.name);
+        if (t.phones) {
+          const tag = el('span', null, '  ·  ' + t.phones + ' phone' + (t.phones > 1 ? 's' : ''));
+          tag.style.cssText = 'color:var(--muted);font-weight:600;font-size:14px';
+          bb.appendChild(tag);
+        }
+        bb.onclick = () => { link.send({ t: 'join', team: i2 }); };
+        list.appendChild(bb);
+      });
+      wrap.appendChild(list);
+    }
+
     main.appendChild(wrap);
+  }
+
+  function changeTeamButton() {
+    const b = el('button', null, 'Change team');
+    b.style.cssText = 'margin-top:18px;padding:11px 18px;font-size:14px;justify-self:center';
+    b.onclick = () => { view = ''; link.send({ t: 'leave' }); };
+    return b;
   }
 
   // ---------- clue: answer pad / buzzer / watching ----------

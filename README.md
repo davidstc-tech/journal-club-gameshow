@@ -12,6 +12,12 @@ Open that on the projector. A room code and QR code appear; teams scan it, name 
 and they're in. You can also add a team without a phone and answer on their behalf — the host
 screen stays fully clickable throughout, so a dead phone never stops the game.
 
+**Each phone that scans is its own device.** The first thing it asks is "name your team", so
+one person per team scans and names it. Anyone else who scans gets the same prompt and should
+make their own team — only tap an existing team if they are genuinely sharing with someone who
+already joined. A phone can fix a wrong choice with **Change team** on its waiting screen, and
+latecomers can join a team after the game has started without disturbing the board.
+
 ---
 
 ## The board

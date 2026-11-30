@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#060ce9">
 <title>Journal Club Jeopardy</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="app">
@@ -27,9 +27,9 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="questions.js?v=4"></script>
-<script src="audio.js?v=4"></script>
-<script src="net.js?v=4"></script>
+<script src="questions.js?v=5"></script>
+<script src="audio.js?v=5"></script>
+<script src="net.js?v=5"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -56,7 +56,9 @@
     finalDone: [],
     ddStaked: false,
     clueId: 0,
-    devices: new Map()  // uid -> team index (null until they pick)
+    devices: new Map(),      // connection key -> team index (null until they pick)
+    deviceClaim: new Map(),  // connection key -> the id that phone claims
+    claims: new Map()        // claimed id -> last team, so a reconnect gets it back
   };
 
   const el = (tag, cls, text) => {
@@ -78,30 +80,73 @@
       if (S.phase === 'setup') renderSetup();
     },
     onError() { $('roompill').textContent = 'room unavailable — host-click still works'; },
-    onMessage(uid, m) { handlePhone(uid, m); }
+    onMessage(key, m) { handlePhone(key, m); },
+    onGone(key) {
+      S.devices.delete(key);
+      S.deviceClaim.delete(key);
+      if (S.phase === 'setup') renderSetup();
+    }
   });
 
   const joinURL = () => ROOM ? new URL('play.html?r=' + ROOM, location.href).href : '';
 
-  function handlePhone(uid, m) {
-    if (!S.devices.has(uid)) S.devices.set(uid, null);
-    const ti = S.devices.get(uid);
+  // how many live phones are sitting on a given team
+  function phonesOn(i) {
+    let n = 0;
+    for (const t of S.devices.values()) if (t === i) n++;
+    return n;
+  }
 
-    if (m.t === 'hello') { pushTo(uid); return; }
+  // the lobby only exists before the game starts — never redraw it over a live board
+  function refreshLobby() { if (S.phase === 'setup') renderSetup(); }
+
+  function setDeviceTeam(key, i) {
+    S.devices.set(key, i);
+    const claim = S.deviceClaim.get(key);
+    if (claim) {
+      if (i == null) S.claims.delete(claim);
+      else S.claims.set(claim, i);
+    }
+  }
+
+  function handlePhone(key, m) {
+    if (!S.devices.has(key)) S.devices.set(key, null);
+
+    if (m.t === 'hello') {
+      S.deviceClaim.set(key, m.claim || null);
+      // a stored id only gets its team back if no OTHER live phone is using that id
+      if (m.claim && S.devices.get(key) == null) {
+        let heldElsewhere = false;
+        for (const [k, c] of S.deviceClaim) {
+          if (k !== key && c === m.claim && S.devices.get(k) != null) { heldElsewhere = true; break; }
+        }
+        const remembered = S.claims.get(m.claim);
+        if (!heldElsewhere && remembered != null && S.teams[remembered]) S.devices.set(key, remembered);
+      }
+      pushTo(key);
+      refreshLobby();
+      return;
+    }
+
+    const ti = S.devices.get(key);
 
     if (m.t === 'newteam') {
       const name = String(m.name || '').trim().slice(0, 22);
-      if (!name || S.teams.length >= 6 || S.phase !== 'setup') return;
+      if (!name || S.teams.length >= 6 || S.phase !== 'setup') { pushTo(key); return; }
       S.teams.push({ name, score: 0 });
-      S.devices.set(uid, S.teams.length - 1);
-      renderSetup(); pushAll(); return;
+      setDeviceTeam(key, S.teams.length - 1);
+      refreshLobby(); pushAll(); return;
     }
     if (m.t === 'join') {
       const i = Number(m.team);
-      if (Number.isInteger(i) && S.teams[i]) { S.devices.set(uid, i); renderSetup(); pushAll(); }
+      if (Number.isInteger(i) && S.teams[i]) { setDeviceTeam(key, i); refreshLobby(); pushAll(); }
       return;
     }
-    if (ti == null) { pushTo(uid); return; }
+    if (m.t === 'leave') {
+      setDeviceTeam(key, null);
+      refreshLobby(); pushAll(); return;
+    }
+    if (ti == null) { pushTo(key); return; }
 
     if (m.t === 'buzz') {
       if (S.phase !== 'clue' || !S.buzzOpen || S.tried.has(ti)) return;
@@ -146,7 +191,7 @@
       t: 'state',
       phase: S.phase === 'setup' ? 'lobby' : S.phase,
       clueId: S.clueId,
-      teams: S.teams.map(x => ({ name: x.name, score: x.score })),
+      teams: S.teams.map((x, i) => ({ name: x.name, score: x.score, phones: phonesOn(i) })),
       team: t ? { name: t.name, score: t.score } : null,
       myTeamIdx: ti,
       controller: S.teams[S.turn] ? S.teams[S.turn].name : '',
@@ -231,9 +276,13 @@
       const x = el('button', null, '✕');
       x.onclick = () => {
         S.teams.splice(i, 1);
-        for (const [uid, ti] of S.devices) {
-          if (ti === i) S.devices.set(uid, null);
-          else if (ti > i) S.devices.set(uid, ti - 1);
+        for (const [k, ti] of S.devices) {
+          if (ti === i) S.devices.set(k, null);
+          else if (ti > i) S.devices.set(k, ti - 1);
+        }
+        for (const [c, ti] of S.claims) {
+          if (ti === i) S.claims.delete(c);
+          else if (ti > i) S.claims.set(c, ti - 1);
         }
         renderSetup(); pushAll();
       };

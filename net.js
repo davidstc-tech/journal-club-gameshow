@@ -33,24 +33,40 @@ const Net = (() => {
         opts.onReady && opts.onReady(code);
       });
 
+      // Every connection is its own device. A phone may CLAIM a stored id so it can
+      // get its team back after a reconnect, but the claim is only a hint — it never
+      // merges two live phones into one device, however they ended up with the same
+      // stored id (shared profile, cloned browser, copied storage).
+      let seq = 0;
       peer.on('connection', conn => {
-        let uid = null;
+        const key = 'd' + (++seq) + '-' + randomCode(6);
+        let registered = false;
+
         conn.on('data', data => {
           if (!data || typeof data !== 'object') return;
-          if (data.t === 'hello' && typeof data.uid === 'string') {
-            uid = data.uid.slice(0, 64);
-            const prev = conns.get(uid);
-            if (prev && prev !== conn) { try { prev.close(); } catch (e) {} }
-            conns.set(uid, conn);
-            opts.onCount && opts.onCount(conns.size);
+
+          if (data.t === 'hello') {
+            if (!registered) {
+              registered = true;
+              conns.set(key, conn);
+              opts.onCount && opts.onCount(conns.size);
+            }
+            opts.onMessage && opts.onMessage(key, {
+              t: 'hello',
+              claim: typeof data.uid === 'string' ? data.uid.slice(0, 64) : null
+            });
+            return;
           }
-          if (!uid) return;
-          opts.onMessage && opts.onMessage(uid, data);
+
+          if (!registered) return;
+          opts.onMessage && opts.onMessage(key, data);
         });
+
         conn.on('close', () => {
-          if (uid && conns.get(uid) === conn) {
-            conns.delete(uid);
+          if (conns.get(key) === conn) {
+            conns.delete(key);
             opts.onCount && opts.onCount(conns.size);
+            opts.onGone && opts.onGone(key);
           }
         });
         conn.on('error', () => {});
