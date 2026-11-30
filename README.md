@@ -3,10 +3,14 @@
 A team-based Jeopardy board on **Son et al., "Commensal papillomavirus immunity preserves the
 homeostasis of highly mutated normal skin." *Cancer Cell* 43, 36–48 (2025).**
 
-One screen on the projector. Teams confer out loud and take turns. No phones, no network,
-no accounts — it runs entirely in the browser.
+Board on the projector, one phone per team. Teams buzz and answer on their phones; the big
+screen keeps score. No accounts, no backend — phones connect straight to the host browser.
 
 **→ https://davidstc-tech.github.io/journal-club-gameshow/**
+
+Open that on the projector. A room code and QR code appear; teams scan it, name themselves,
+and they're in. You can also add a team without a phone and answer on their behalf — the host
+screen stays fully clickable throughout, so a dead phone never stops the game.
 
 ---
 
@@ -30,28 +34,32 @@ carry a **Discussion** prompt: your cue to stop and actually talk about the pape
 
 ## Rules
 
-**Taking turns.** The team in control picks a clue and answers first. Get it right, keep
-control. Get it wrong, lose the value and the clue opens to the other teams in turn order —
-whoever takes it wins control of the board. "No answer" passes with no penalty.
+**Taking turns.** The team in control picks a clue and answers first — only their phone shows
+the A/B/C/D pad; everyone else sees "hands off". Get it right, keep control.
+
+**Buzzing.** Get it wrong and the clue opens to the other teams: their phones light up with a
+BUZZ button, first in gets to answer, and options already burned are greyed out for them.
+Whoever takes it wins control of the board. A team only gets one go per clue.
+"No answer" passes with no penalty.
 
 **Scoring.** Right adds the value, wrong subtracts it. Scores can go negative, as they should.
 
 **Daily Double.** Hidden in one tile somewhere in the $400–$1000 band, placed at random each
-new game. The controlling team wagers up to the greater of its score or $1000 *before* seeing
-the clue, and nobody can steal it.
+new game — you won't know where it is either. The controlling team sets its wager on its own
+phone (up to the greater of its score or $1000) *before* seeing the clue, and nobody can steal it.
 
-**Final Jeopardy.** Each team wagers up to its own score; a team on zero or less sits out.
-Then the clue appears with a 30-second countdown, teams write their answer down, and you mark
-each team right or wrong.
+**Final Jeopardy.** Each team wagers on its phone, up to its own score; a team on zero or less
+sits out. The clue appears with a 30-second countdown and every team locks in an answer.
+Phone answers are scored automatically; teams without a phone get manual right/wrong buttons.
 
 ---
 
 ## Running it
 
-1. Open the link on the projector.
-2. Type the team names (two to six teams). **Start game.**
-3. Click a tile. Read it out. Click whichever option the team said — the game scores it,
-   plays the sound, and moves control to the right team.
+1. Open the link on the projector. Teams scan the QR code and name themselves — they appear
+   on screen as they arrive. **Start game** once at least two are in.
+2. Click a tile. Read the clue out. The team in control answers on their phone.
+3. Watch the board. It scores, plays the sound, and hands control to the right team.
 
 **Keyboard:** `1`–`4` pick an option, `space` reveals / returns to the board, `m` mutes.
 
@@ -61,6 +69,16 @@ running out of time and want to finish on the wager. *New game* resets everythin
 The board clears tiles as you use them and goes to Final Jeopardy automatically once all
 25 are gone. A full board runs roughly 45–60 minutes with real discussion; half a board plus
 Final fits a 30-minute slot comfortably.
+
+### If the phones won't connect
+
+Test this on the room's actual WiFi beforehand. Phones talk directly to your laptop, and some
+guest networks block device-to-device traffic. If they can't connect, have everyone switch to
+cellular data — that usually fixes it.
+
+Either way you are never stuck: the host screen stays fully clickable. Add teams by hand with
+"Add a team without a phone", click whichever option each team calls out, and pick a team
+manually when a clue opens to the steal. The game plays exactly the same, just show-of-hands.
 
 ---
 
@@ -105,10 +123,14 @@ Pushing to `main` redeploys the live site in about a minute.
 
 | File | What it is |
 |---|---|
-| `index.html` | The whole game |
+| `index.html` | The host — board, scoring, projector screen |
+| `play.html` | The phone — answer pad, buzzer, wager slider |
 | `questions.js` | Categories, clues, Final Jeopardy |
 | `audio.js` | Web Audio sound engine and the countdown cue |
+| `net.js` | Peer-to-peer transport between host and phones |
 | `style.css` | Board styling |
 
-Hosted on GitHub Pages from `main` (`davidstc-tech/journal-club-gameshow`). It is a plain
-static page — you can also just open `index.html` from your own machine and it works offline.
+Hosted on GitHub Pages from `main` (`davidstc-tech/journal-club-gameshow`). The host page is
+the hub: phones connect directly to it over WebRTC, using a free public broker purely for
+introductions. Nothing is stored anywhere, and the room disappears when you close the page —
+so keep the host tab open for the whole game.

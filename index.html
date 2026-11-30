@@ -13,6 +13,7 @@
     <span class="title">Journal Club Jeopardy</span>
     <span class="muted" id="papermeta" style="font-size:13px"></span>
     <div class="spacer"></div>
+    <span class="roompill" id="roompill">starting room…</span>
     <button id="btn-final" class="hide">Final Jeopardy</button>
     <button id="btn-mute">🔊 Sound on</button>
     <button id="btn-new" class="hide">New game</button>
@@ -23,8 +24,11 @@
   <div class="scores hide" id="scores"></div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="questions.js"></script>
 <script src="audio.js"></script>
+<script src="net.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -41,11 +45,17 @@
     used: new Set(),
     dd: null,
     cur: null,        // {c, r, value, clue, isDD, wager}
-    order: [],        // team indices still eligible to answer this clue
-    oi: 0,
+    answering: null,  // team index on the clock, or null while the buzzers are open
+    tried: new Set(), // teams that have already had a go at this clue
+    buzzOpen: false,
+    dead: [],         // option indices already burned on this clue
     revealed: false,
     finalWagers: [],
-    finalDone: []
+    finalStaked: [],
+    finalDone: [],
+    ddStaked: false,
+    clueId: 0,
+    devices: new Map()  // uid -> team index (null until they pick)
   };
 
   const el = (tag, cls, text) => {
@@ -55,6 +65,123 @@
     return n;
   };
 
+  // ============================ PHONES ============================
+  let ROOM = null;
+  S.choices = {};   // team index -> option chosen on this clue
+  S.deltas = {};    // team index -> points won/lost on this clue
+
+  const net = Net.host({
+    onReady(code) {
+      ROOM = code;
+      $('roompill').textContent = 'Room ' + code;
+      if (S.phase === 'setup') renderSetup();
+    },
+    onError() { $('roompill').textContent = 'room unavailable — host-click still works'; },
+    onMessage(uid, m) { handlePhone(uid, m); }
+  });
+
+  const joinURL = () => ROOM ? new URL('play.html?r=' + ROOM, location.href).href : '';
+
+  function handlePhone(uid, m) {
+    if (!S.devices.has(uid)) S.devices.set(uid, null);
+    const ti = S.devices.get(uid);
+
+    if (m.t === 'hello') { pushTo(uid); return; }
+
+    if (m.t === 'newteam') {
+      const name = String(m.name || '').trim().slice(0, 22);
+      if (!name || S.teams.length >= 6 || S.phase !== 'setup') return;
+      S.teams.push({ name, score: 0 });
+      S.devices.set(uid, S.teams.length - 1);
+      renderSetup(); pushAll(); return;
+    }
+    if (m.t === 'join') {
+      const i = Number(m.team);
+      if (Number.isInteger(i) && S.teams[i]) { S.devices.set(uid, i); renderSetup(); pushAll(); }
+      return;
+    }
+    if (ti == null) { pushTo(uid); return; }
+
+    if (m.t === 'buzz') {
+      if (S.phase !== 'clue' || !S.buzzOpen || S.tried.has(ti)) return;
+      S.buzzOpen = false;
+      S.answering = ti;
+      Sound.select();
+      paintTurn(); pushAll();
+      return;
+    }
+    if (m.t === 'wager') {
+      const amt = Math.round(Number(m.amount) || 0);
+      if (S.phase === 'dd' && ti === S.turn && !S.ddStaked) {
+        S.cur.wager = Math.max(0, Math.min(Math.max(S.teams[ti].score, 1000), amt));
+        S.ddStaked = true;
+        pushAll();
+        renderClue();
+      } else if (S.phase === 'final-wager' && !S.finalStaked[ti]) {
+        S.finalWagers[ti] = Math.max(0, Math.min(Math.max(0, S.teams[ti].score), amt));
+        S.finalStaked[ti] = true;
+        renderFinalWager(); pushAll();
+      }
+      return;
+    }
+    if (m.t === 'answer') {
+      const k = Number(m.choice);
+      if (!Number.isInteger(k) || k < 0 || k > 3) return;
+      if (S.phase === 'clue' && !S.revealed && S.answering === ti && S.choices[ti] == null) answer(k);
+      else if (S.phase === 'final-clue' && S.choices[ti] == null) {
+        S.choices[ti] = k;
+        renderFinalProgress();
+        pushAll();
+      }
+    }
+  }
+
+  function pushAll() { for (const uid of S.devices.keys()) pushTo(uid); }
+
+  function pushTo(uid) {
+    const ti = S.devices.get(uid);
+    const t = ti != null ? S.teams[ti] : null;
+    const msg = {
+      t: 'state',
+      phase: S.phase === 'setup' ? 'lobby' : S.phase,
+      clueId: S.clueId,
+      teams: S.teams.map(x => ({ name: x.name, score: x.score })),
+      team: t ? { name: t.name, score: t.score } : null,
+      myTeamIdx: ti,
+      controller: S.teams[S.turn] ? S.teams[S.turn].name : '',
+      inControl: ti === S.turn,
+      revealed: S.revealed,
+      answering: S.answering,
+      answeringName: S.answering != null && S.teams[S.answering] ? S.teams[S.answering].name : null,
+      buzzOpen: S.buzzOpen,
+      canBuzz: S.buzzOpen && ti != null && !S.tried.has(ti),
+      dead: S.dead,
+      myChoice: ti != null && S.choices[ti] != null ? S.choices[ti] : null
+    };
+    if (S.cur) { msg.isDD = S.cur.isDD; msg.wager = S.cur.wager; msg.value = S.cur.value; }
+    if (S.phase === 'dd') {
+      msg.max = Math.max(S.teams[S.turn].score, 1000);
+      msg.staked = S.ddStaked;
+      msg.wagered = S.cur ? S.cur.wager : 0;
+    }
+    if (S.phase === 'final-wager') {
+      msg.max = ti != null ? Math.max(0, S.teams[ti].score) : 0;
+      msg.staked = ti != null ? !!S.finalStaked[ti] : false;
+      msg.wagered = ti != null ? S.finalWagers[ti] : 0;
+      msg.category = FINAL.category;
+    }
+    if (S.phase === 'final-clue') {
+      msg.wagered = ti != null ? S.finalWagers[ti] : 0;
+      msg.endsIn = Math.max(0, (S.finalEnd || 0) - Date.now());
+    }
+    if (S.revealed && S.cur) {
+      msg.answerText = S.cur.clue.options[S.cur.clue.answer];
+      msg.myCorrect = ti != null && S.choices[ti] === S.cur.clue.answer;
+      msg.myDelta = ti != null && S.deltas[ti] ? S.deltas[ti] : 0;
+    }
+    net.send(uid, msg);
+  }
+
   // ============================ SETUP ============================
   function renderSetup() {
     S.phase = 'setup';
@@ -63,70 +190,101 @@
     $('btn-new').classList.add('hide');
 
     stage.innerHTML = '';
-    const c = el('div', 'center');
-    c.appendChild(el('h1', null, 'Journal Club Jeopardy'));
-    const p = el('p', null, PAPER.title);
-    c.appendChild(p);
-    c.appendChild(el('p', null, 'Add two to six teams. They take turns picking clues; the team in control answers first, and a miss opens it up to the others.'));
+    const lob = el('div', 'lobby');
 
-    const box = el('div', 'setup');
-    const rows = el('div', null);
-    rows.id = 'teamrows';
-    box.appendChild(rows);
+    // --- left: join instructions + QR ---
+    const left = el('div', 'joinside');
+    left.appendChild(el('h1', null, 'Journal Club Jeopardy'));
+    left.appendChild(el('p', 'papertitle', PAPER.title));
+    left.appendChild(el('p', null, 'One phone per team is enough — the whole team can huddle round it. The team in control answers first; a miss throws the clue open and the other teams buzz for it.'));
 
-    const add = el('button', null, '+ Add team');
-    add.onclick = () => { addRow(''); };
-    const go = el('button', 'btn-gold', 'Start game');
-    go.style.padding = '16px';
-    go.style.fontSize = '18px';
-    go.onclick = start;
+    const qrbox = el('div', 'qrbox');
+    const qr = el('div');
+    qr.id = 'qr';
+    qrbox.appendChild(qr);
+    const codeBig = el('div', 'codebig', ROOM || '····');
+    qrbox.appendChild(codeBig);
+    const url = el('div', 'joinurl', ROOM ? joinURL().replace(/^https?:\/\//, '') : 'opening room…');
+    qrbox.appendChild(url);
+    left.appendChild(qrbox);
+    lob.appendChild(left);
 
-    const bar = el('div', 'srow');
-    bar.appendChild(add);
-    bar.appendChild(go);
-    box.appendChild(bar);
-    c.appendChild(box);
-    stage.appendChild(c);
-
-    addRow('Team 1');
-    addRow('Team 2');
-    addRow('Team 3');
-
-    function addRow(v) {
-      const rs = $('teamrows');
-      if (rs.children.length >= 6) return;
-      const row = el('div', 'srow');
-      row.style.marginBottom = '8px';
-      const i = document.createElement('input');
-      i.maxLength = 22;
-      i.value = v;
-      i.placeholder = 'Team name';
-      i.addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
-      const x = el('button', null, '✕');
-      x.onclick = () => { if (rs.children.length > 2) row.remove(); };
-      row.appendChild(i);
-      row.appendChild(x);
-      rs.appendChild(row);
+    if (ROOM) {
+      try {
+        new QRCode(qr, { text: joinURL(), width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+      } catch (e) {
+        qr.textContent = 'QR unavailable — read the link out';
+      }
     }
 
+    // --- right: teams as they arrive ---
+    const right = el('div', 'teamside');
+    right.appendChild(el('h2', null, 'Teams'));
+    const list = el('div', 'setup');
+    if (!S.teams.length) {
+      list.appendChild(el('p', 'waitnote', 'Waiting for the first team to join…'));
+    }
+    S.teams.forEach((t, i) => {
+      const row = el('div', 'srow');
+      const nm = el('div', 'teamchip', t.name);
+      const x = el('button', null, '✕');
+      x.onclick = () => {
+        S.teams.splice(i, 1);
+        for (const [uid, ti] of S.devices) {
+          if (ti === i) S.devices.set(uid, null);
+          else if (ti > i) S.devices.set(uid, ti - 1);
+        }
+        renderSetup(); pushAll();
+      };
+      row.appendChild(nm);
+      row.appendChild(x);
+      list.appendChild(row);
+    });
+
+    const addRow = el('div', 'srow');
+    const manual = document.createElement('input');
+    manual.maxLength = 22;
+    manual.placeholder = 'Add a team without a phone';
+    const add = el('button', null, '+ Add');
+    const doAdd = () => {
+      const v = manual.value.trim().slice(0, 22);
+      if (!v || S.teams.length >= 6) return;
+      S.teams.push({ name: v, score: 0 });
+      renderSetup(); pushAll();
+    };
+    add.onclick = doAdd;
+    manual.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } });
+    addRow.appendChild(manual);
+    addRow.appendChild(add);
+    list.appendChild(addRow);
+
+    const go = el('button', 'btn-gold', S.teams.length < 2 ? 'Need two teams' : 'Start game');
+    go.style.padding = '16px';
+    go.style.fontSize = '18px';
+    go.disabled = S.teams.length < 2;
+    go.onclick = start;
+    list.appendChild(go);
+
+    right.appendChild(list);
+    lob.appendChild(right);
+    stage.appendChild(lob);
+
     function start() {
-      const names = [...$('teamrows').querySelectorAll('input')]
-        .map(i => i.value.trim())
-        .filter(Boolean)
-        .slice(0, 6);
-      if (names.length < 2) return;
+      if (S.teams.length < 2) return;
       Sound.unlock();
-      S.teams = names.map(n => ({ name: n, score: 0 }));
+      S.teams.forEach(t => { t.score = 0; });
       S.turn = 0;
       S.used = new Set();
       // Daily Double hides somewhere in rows 2–5 (the $400–$1000 band)
       S.dd = Math.floor(Math.random() * CATEGORIES.length) + '-' + (1 + Math.floor(Math.random() * 4));
       S.finalWagers = S.teams.map(() => 0);
+      S.finalStaked = S.teams.map(() => false);
       S.finalDone = S.teams.map(() => false);
       $('scores').classList.remove('hide');
       $('btn-final').classList.remove('hide');
       $('btn-new').classList.remove('hide');
       renderBoard();
+      pushAll();
     }
   }
 
@@ -183,13 +341,27 @@
     const isDD = key === S.dd;
     S.cur = { c, r, key, value: VALUES[r], clue, isDD, wager: VALUES[r] };
     S.revealed = false;
-    // the team in control answers first, then the others in turn order
-    S.order = [S.turn];
-    for (let i = 1; i < S.teams.length; i++) S.order.push((S.turn + i) % S.teams.length);
-    S.oi = 0;
+    S.answering = S.turn;      // the team in control is on the clock first
+    S.tried = new Set();
+    S.buzzOpen = false;
+    S.dead = [];
+    S.choices = {};
+    S.deltas = {};
+    S.ddStaked = false;
+    S.clueId++;
 
     if (isDD) { Sound.dailyDouble(); renderDailyDouble(); }
     else { Sound.select(); renderClue(); }
+    pushAll();
+  }
+
+  // a miss throws the clue open; the remaining teams buzz for it
+  function openSteal() {
+    if (S.tried.size >= S.teams.length) { doReveal(); return; }
+    S.buzzOpen = true;
+    S.answering = null;
+    paintTurn();
+    pushAll();
   }
 
   // ============================ DAILY DOUBLE ============================
@@ -224,17 +396,20 @@
     go.onclick = () => {
       const v = Math.max(0, Math.min(max, Math.round(Number(inp.value) || 0)));
       S.cur.wager = v;
-      S.order = [S.turn];   // no steals on a Daily Double
-      S.oi = 0;
+      S.ddStaked = true;
+      S.answering = S.turn;   // no steals on a Daily Double
       renderClue();
+      pushAll();
     };
     box.appendChild(go);
+    c.appendChild(el('p', null, t.name + ' can set this on their phone, or you can type it here.'));
     c.appendChild(box);
     stage.appendChild(c);
-    renderScores();
+    renderScores(S.teams.map((_, i) => i === S.turn ? 'wagering' : ''));
     inp.focus();
     inp.select();
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+    pushAll();
   }
 
   // ============================ CLUE ============================
@@ -297,53 +472,72 @@
       return;
     }
 
-    const ti = S.order[S.oi];
-    const t = S.teams[ti];
-    who.textContent = (S.oi === 0 ? '' : 'Steal — ') + t.name + ' to answer';
+    // buzzers are open — waiting for a team to come in
+    if (S.buzzOpen) {
+      who.textContent = 'Open to steal — buzz in';
+      const eligible = S.teams.map((t, i) => i).filter(i => !S.tried.has(i));
+      actions.appendChild(el('span', 'hint2', 'Waiting for a buzz'));
+      eligible.forEach(i => {
+        const b = el('button', null, S.teams[i].name);
+        b.onclick = () => { S.buzzOpen = false; S.answering = i; Sound.select(); paintTurn(); pushAll(); };
+        actions.appendChild(b);
+      });
+      const rev = el('button', null, 'Nobody — reveal');
+      rev.onclick = () => doReveal();
+      actions.appendChild(rev);
+      actions.appendChild(el('span', 'hint', 'teams buzz on their phones · or click a team to give it to them'));
+      const tags = S.teams.map((_, i) => S.tried.has(i) ? 'out' : 'can buzz');
+      renderScores(tags, -1);
+      return;
+    }
 
-    const pass = el('button', null, S.oi === 0 ? 'No answer' : 'Pass');
-    pass.onclick = () => nextAnswerer(true);
+    const ti = S.answering;
+    const t = S.teams[ti];
+    who.textContent = (S.tried.size === 0 ? '' : 'Steal — ') + t.name + ' to answer';
+
+    const pass = el('button', null, S.tried.size === 0 ? 'No answer' : 'Pass');
+    pass.onclick = () => { S.tried.add(ti); S.cur.isDD ? doReveal() : openSteal(); };
     actions.appendChild(pass);
 
     const rev = el('button', null, 'Reveal answer');
     rev.onclick = () => doReveal();
     actions.appendChild(rev);
 
-    actions.appendChild(el('span', 'hint', 'click the option the team said · 1–4 keys work too'));
+    actions.appendChild(el('span', 'hint', t.name + ' answers on their phone · or click the option they said'));
 
     const tags = S.teams.map((_, i) =>
-      i === ti ? 'answering' : (i === S.turn ? 'has the board' : ''));
+      i === ti ? 'answering' : (i === S.turn ? 'has the board' : (S.tried.has(i) ? 'out' : '')));
     renderScores(tags, ti);
   }
 
   function answer(k) {
-    if (S.revealed) return;
+    if (S.revealed || S.answering == null) return;
     const { clue, value, isDD, wager } = S.cur;
     const stake = isDD ? wager : value;
-    const ti = S.order[S.oi];
+    const ti = S.answering;
     const t = S.teams[ti];
     const optEls = [...$('opts').children];
 
+    S.choices[ti] = k;
+    S.tried.add(ti);
+
     if (k === clue.answer) {
       t.score += stake;
+      S.deltas[ti] = stake;
       S.turn = ti;                       // winner takes control of the board
       Sound.correct();
       optEls[k].classList.add('correct');
       doReveal(true);
     } else {
       t.score -= stake;
+      S.deltas[ti] = -stake;
+      S.dead.push(k);
       Sound.wrong();
       optEls[k].classList.add('wrong');
       optEls[k].disabled = true;
-      nextAnswerer(false);
+      if (isDD) doReveal();
+      else openSteal();
     }
-  }
-
-  function nextAnswerer(isPass) {
-    if (S.cur.isDD) { doReveal(); return; }
-    S.oi++;
-    if (S.oi >= S.order.length) { doReveal(); return; }
-    paintTurn();
   }
 
   function doReveal(alreadyMarked) {
@@ -374,17 +568,30 @@
       t.append(document.createTextNode(clue.talk));
       t.classList.remove('hide');
     }
+    S.buzzOpen = false;
     paintTurn();
+    pushAll();
   }
 
   function finishClue() {
     S.used.add(S.cur.key);
+    S.cur = null;
+    S.answering = null;
+    S.revealed = false;
+    S.buzzOpen = false;
+    S.choices = {};
+    S.deltas = {};
     renderBoard();
+    pushAll();
   }
 
   // ============================ FINAL JEOPARDY ============================
   function renderFinalWager() {
     S.phase = 'final-wager';
+    S.revealed = false;
+    S.buzzOpen = false;
+    S.answering = null;
+    S.cur = null;
     stage.innerHTML = '';
     const c = el('div', 'center');
     c.appendChild(el('h1', null, 'Final Jeopardy'));
@@ -397,38 +604,56 @@
       const max = Math.max(0, t.score);
       const row = el('div', 'wrow');
       const nm = el('div', 'nm', t.name);
-      nm.appendChild(el('small', null, max > 0 ? 'up to ' + money(max) : 'cannot wager'));
+      nm.appendChild(el('small', null,
+        max === 0 ? 'cannot wager'
+          : S.finalStaked[i] ? 'locked in on their phone'
+          : 'up to ' + money(max)));
       const inp = document.createElement('input');
       inp.type = 'number';
       inp.min = 0;
       inp.max = max;
-      inp.value = 0;
-      inp.disabled = max === 0;
+      inp.value = S.finalWagers[i] || 0;
+      inp.disabled = max === 0 || S.finalStaked[i];
       inp.style.textAlign = 'center';
       inp.style.fontWeight = '800';
-      inputs.push({ inp, max });
+      if (S.finalStaked[i]) inp.style.color = 'var(--gold-bright)';
+      inputs.push({ inp, max, i });
       row.appendChild(nm);
       row.appendChild(inp);
       box.appendChild(row);
     });
 
-    const go = el('button', 'btn-gold', 'Show the clue');
+    const allIn = S.teams.every((t, i) => Math.max(0, t.score) === 0 || S.finalStaked[i]);
+    const go = el('button', 'btn-gold', allIn ? 'Show the clue' : 'Show the clue anyway');
     go.style.padding = '15px';
     go.onclick = () => {
-      S.finalWagers = inputs.map(({ inp, max }) =>
-        Math.max(0, Math.min(max, Math.round(Number(inp.value) || 0)))
-      );
+      inputs.forEach(({ inp, max, i }) => {
+        if (!S.finalStaked[i]) S.finalWagers[i] = Math.max(0, Math.min(max, Math.round(Number(inp.value) || 0)));
+      });
       S.finalDone = S.teams.map(() => false);
+      S.choices = {};
       renderFinalClue();
     };
     box.appendChild(go);
     c.appendChild(box);
+    c.appendChild(el('p', null, 'Teams set their wager on their phones. Anything still open you can type here.'));
     stage.appendChild(c);
-    renderScores();
+    renderScores(S.teams.map((_, i) => S.finalStaked[i] ? 'wager in' : ''));
+    pushAll();
+  }
+
+  function renderFinalProgress() {
+    const n = Object.keys(S.choices).length;
+    const w = document.getElementById('finalcount');
+    if (w) w.textContent = n + ' of ' + S.teams.length + ' locked in';
+    renderScores(S.teams.map((_, i) =>
+      S.choices[i] != null ? 'answered' : (S.finalWagers[i] ? money(S.finalWagers[i]) : '')));
   }
 
   function renderFinalClue() {
     S.phase = 'final-clue';
+    S.revealed = false;
+    S.choices = {};
     stage.innerHTML = '';
     const wrap = el('div', 'clue');
 
@@ -462,14 +687,19 @@
     const rev = el('button', 'btn-gold', 'Reveal the answer');
     rev.onclick = () => { Sound.stopCountdown(); clearInterval(tk); renderFinalJudge(); };
     actions.appendChild(rev);
-    actions.appendChild(el('span', 'hint', 'countdown music is an original cue, not the TV theme'));
+    const cnt = el('span', 'hint2', '0 of ' + S.teams.length + ' locked in');
+    cnt.id = 'finalcount';
+    actions.appendChild(cnt);
+    actions.appendChild(el('span', 'hint', 'teams lock in on their phones · countdown is an original cue, not the TV theme'));
     wrap.appendChild(actions);
 
     stage.appendChild(wrap);
-    renderScores(S.teams.map((_, i) => S.finalWagers[i] ? 'wagered ' + money(S.finalWagers[i]) : ''));
 
     const total = 30000;
     const end = Date.now() + total;
+    S.finalEnd = end;
+    renderFinalProgress();
+    pushAll();
     Sound.countdown(30, () => { if (S.phase === 'final-clue') { who.textContent = "Time's up"; } });
     const tk = setInterval(() => {
       const left = Math.max(0, end - Date.now());
@@ -504,11 +734,15 @@
 
     const judge = el('div', 'judge');
     judge.style.margin = '0 auto';
+    const auto = [];
     S.teams.forEach((t, i) => {
       const row = el('div', 'jrow');
       row.id = 'j' + i;
+      const picked = S.choices[i];
       const nm = el('div', 'nm', t.name);
-      nm.appendChild(el('small', null, 'wagered ' + money(S.finalWagers[i])));
+      nm.appendChild(el('small', null,
+        'wagered ' + money(S.finalWagers[i]) +
+        (picked != null ? ' · answered ' + KEYS[picked] : ' · no answer on a phone')));
       row.appendChild(nm);
       const ok = el('button', 'btn-ok', '✓ Right');
       const no = el('button', 'btn-bad', '✗ Wrong');
@@ -520,6 +754,8 @@
       row.appendChild(no);
       row.appendChild(skip);
       judge.appendChild(row);
+      // a team that answered on its phone is scored automatically
+      if (picked != null) auto.push([i, picked === FINAL.answer ? 1 : -1, row]);
     });
     wrap.appendChild(judge);
 
@@ -527,11 +763,14 @@
     const done = el('button', 'btn-gold', 'Final scores');
     done.onclick = renderGameOver;
     actions.appendChild(done);
+    if (auto.length) actions.appendChild(el('span', 'hint', 'phone answers scored automatically · buttons are for teams without one'));
     wrap.appendChild(actions);
 
     stage.appendChild(wrap);
     Sound.reveal();
     renderScores();
+    auto.forEach(([i, dir, row], n) => setTimeout(() => settle(i, dir, row), 500 + n * 700));
+    pushAll();
   }
 
   function settle(i, dir, row) {
@@ -542,6 +781,7 @@
     row.classList.add('done');
     [...row.querySelectorAll('button')].forEach(b => b.disabled = true);
     renderScores();
+    pushAll();
   }
 
   function renderGameOver() {
@@ -579,6 +819,7 @@
     stage.appendChild(c);
     renderScores();
     Sound.fanfare();
+    pushAll();
   }
 
   // ============================ CONTROLS ============================
