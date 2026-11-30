@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Journal Club Gameshow — Host</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { overflow-x: hidden; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 32px 40px; }
+
+  .topbar {
+    display: flex; align-items: center; gap: 14px;
+    flex-wrap: wrap; margin-bottom: 26px;
+  }
+  .topbar .spacer { flex: 1; }
+  .brand { font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+  /* lobby */
+  .lobby { display: grid; grid-template-columns: 1.05fr .95fr; gap: 40px; align-items: center; min-height: 66vh; }
+  .lobby h1 { font-size: clamp(34px, 4.4vw, 62px); margin-bottom: 18px; }
+  .lobby .sub { color: var(--muted); font-size: 19px; line-height: 1.5; max-width: 46ch; }
+  .joincard {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 26px;
+    padding: 30px; text-align: center; box-shadow: var(--shadow);
+  }
+  #qr { display: grid; place-items: center; }
+  #qr img, #qr canvas { border-radius: 14px; background: #fff; padding: 12px; width: 232px; height: 232px; }
+  .code {
+    font-size: clamp(46px, 6vw, 76px); font-weight: 850; letter-spacing: .14em;
+    margin: 16px 0 4px; font-variant-numeric: tabular-nums;
+    background: linear-gradient(135deg, #fff, #a99cff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .joinurl { color: var(--muted); font-size: 15px; word-break: break-all; }
+
+  .roster { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; min-height: 44px; }
+  .chip {
+    padding: 9px 16px; border-radius: 999px; font-weight: 650; font-size: 16px;
+    background: rgba(124,92,255,.16); border: 1px solid rgba(124,92,255,.42);
+    animation: pop .3s ease;
+  }
+  @keyframes pop { from { transform: scale(.7); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+
+  /* round intro */
+  .intro { min-height: 64vh; display: grid; place-content: center; text-align: center; gap: 18px; }
+  .intro h1 { font-size: clamp(40px, 6vw, 86px); }
+  .intro p { color: var(--muted); font-size: clamp(18px, 2vw, 26px); margin: 0; }
+
+  /* question */
+  .qmeta { display: flex; align-items: baseline; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+  .qmeta .ix { font-size: 15px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-2); }
+  .qtext { font-size: clamp(26px, 3.3vw, 46px); font-weight: 700; line-height: 1.18; margin-bottom: 26px; }
+  .qtext em { color: var(--accent-2); font-style: normal; }
+  .choices { grid-template-columns: 1fr 1fr; }
+  .choices.tf { grid-template-columns: 1fr 1fr; }
+  .choices .choice { font-size: clamp(17px, 1.45vw, 22px); cursor: default; }
+  .barrow { display: flex; align-items: center; gap: 18px; margin: 22px 0 10px; }
+  .barrow .timer { flex: 1; }
+  .count { font-size: 19px; font-weight: 750; white-space: nowrap; }
+  .count b { font-size: 26px; }
+
+  /* reveal */
+  .why {
+    margin-top: 22px; padding: 22px 26px; border-radius: 18px;
+    background: linear-gradient(135deg, rgba(0,213,200,.12), rgba(124,92,255,.10));
+    border: 1px solid rgba(0,213,200,.3); font-size: clamp(17px, 1.6vw, 23px); line-height: 1.45;
+  }
+  .why .cite { display: block; margin-top: 12px; font-size: 15px; color: var(--accent-2); font-weight: 700; letter-spacing: .04em; }
+  .talk {
+    margin-top: 16px; padding: 18px 24px; border-left: 4px solid var(--c);
+    background: rgba(255,176,32,.09); border-radius: 0 14px 14px 0; font-size: clamp(16px,1.5vw,21px);
+  }
+  .talk span { display: block; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--c); font-weight: 800; margin-bottom: 7px; }
+
+  /* leaderboard */
+  .lbwrap h1 { font-size: clamp(30px, 4vw, 54px); margin-bottom: 24px; }
+
+  /* controls */
+  .controls {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    display: flex; gap: 12px; align-items: center; justify-content: center;
+    padding: 14px 18px;
+    background: linear-gradient(to top, rgba(10,11,20,.97), rgba(10,11,20,.72) 70%, transparent);
+    backdrop-filter: blur(8px);
+  }
+  .controls .hint { color: var(--muted); font-size: 13px; margin-left: 10px; }
+  .wrap { padding-bottom: 96px; }
+
+  @media (max-width: 900px) {
+    .lobby { grid-template-columns: 1fr; min-height: 0; }
+    .choices, .choices.tf { grid-template-columns: 1fr; }
+    .wrap { padding: 20px 18px 96px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <span class="brand">Journal Club Gameshow</span>
+    <span class="pill"><i class="dot" id="netdot"></i><span id="netlabel">connecting…</span></span>
+    <span class="pill hide" id="codepill">Room <b id="codesmall" style="color:var(--ink);letter-spacing:.1em">----</b></span>
+    <div class="spacer"></div>
+    <span class="pill" id="playerpill">0 players</span>
+  </div>
+
+  <!-- LOBBY -->
+  <section id="s-lobby" class="lobby">
+    <div>
+      <h1>Commensal papillomavirus immunity preserves the homeostasis of highly mutated normal skin</h1>
+      <p class="sub">
+        <span id="paper-meta"></span><br><br>
+        Everyone: open the link or scan the code, pick a name, and keep your phone in hand.
+        Five rounds, 28 questions, speed counts — and the last question lets you wager everything.
+      </p>
+      <div class="roster" id="roster"></div>
+    </div>
+    <div class="joincard">
+      <div id="qr"></div>
+      <div class="code" id="code">----</div>
+      <div class="joinurl" id="joinurl">starting…</div>
+    </div>
+  </section>
+
+  <!-- ROUND INTRO -->
+  <section id="s-intro" class="intro hide">
+    <p class="muted" id="intro-kicker"></p>
+    <h1 id="intro-title"></h1>
+    <p id="intro-blurb"></p>
+  </section>
+
+  <!-- QUESTION / REVEAL -->
+  <section id="s-q" class="hide">
+    <div class="qmeta">
+      <span class="ix" id="q-ix"></span>
+      <span class="muted" id="q-round"></span>
+    </div>
+    <div class="qtext" id="q-text"></div>
+    <div class="choices" id="q-choices"></div>
+    <div class="barrow" id="q-barrow">
+      <div class="timer" id="q-timer"><i style="width:100%"></i></div>
+      <div class="count"><b id="q-count">0</b> <span class="muted">/ <span id="q-total">0</span> answered</span></div>
+    </div>
+    <div class="why hide" id="q-why"></div>
+    <div class="talk hide" id="q-talk"></div>
+  </section>
+
+  <!-- LEADERBOARD -->
+  <section id="s-lb" class="lbwrap hide">
+    <h1 id="lb-title">Leaderboard</h1>
+    <div class="lb" id="lb-list"></div>
+  </section>
+</div>
+
+<div class="controls">
+  <button class="btn-primary" id="btn-main">Start game</button>
+  <button class="btn-ghost" id="btn-skip">Skip</button>
+  <button class="btn-ghost" id="btn-lb">Leaderboard</button>
+  <span class="hint">space = next · r = reveal · l = leaderboard</span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="questions.js"></script>
+<script src="net.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEYS = ['A', 'B', 'C', 'D'];
+  const TF = ['TRUE', 'FALSE'];
+
+  // ---------- flatten the question bank ----------
+  const DECK = [];
+  ROUNDS.forEach((r, ri) => r.questions.forEach((q, qi) => DECK.push({
+    ...q,
+    round: ri,
+    roundTitle: r.title,
+    seconds: r.seconds,
+    wager: !!r.wager,
+    first: qi === 0,
+    last: qi === r.questions.length - 1
+  })));
+
+  const opts = q => q.type === 'tf' ? TF : q.options;
+
+  // Rehearsal: host.html?q=28 starts at question 28 (1-based). Omit for a normal show.
+  const START = (() => {
+    const v = parseInt(new URLSearchParams(location.search).get('q'), 10);
+    return Number.isFinite(v) ? Math.min(Math.max(v, 1), DECK.length) - 1 : 0;
+  })();
+  // Rehearsal: &seed=5000 gives everyone a starting score, so the wager round is testable.
+  const SEED = (() => {
+    const v = parseInt(new URLSearchParams(location.search).get('seed'), 10);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  })();
+
+  // ---------- state ----------
+  const S = {
+    phase: 'lobby',     // lobby | intro | wager | question | reveal | leaderboard | final
+    i: -1,              // index into DECK
+    players: new Map(), // uid -> {name, score, choice, at, delta, wager, staked}
+    deadline: 0,
+    tick: null
+  };
+
+  $('paper-meta').textContent = PAPER.authors + ' · ' + PAPER.journal;
+
+  // ---------- transport ----------
+  const net = Net.host({
+    onReady(code) {
+      $('netdot').className = 'dot live';
+      $('netlabel').textContent = 'room open';
+      $('code').textContent = code;
+      $('codesmall').textContent = code;
+      $('codepill').classList.remove('hide');
+      const url = new URL('index.html?r=' + code, location.href).href;
+      $('joinurl').textContent = url.replace(/^https?:\/\//, '');
+      $('qr').innerHTML = '';
+      try {
+        new QRCode($('qr'), { text: url, width: 232, height: 232, correctLevel: QRCode.CorrectLevel.M });
+      } catch (e) {
+        $('qr').innerHTML = '<div class="muted" style="padding:40px 10px">QR unavailable — read out the link</div>';
+      }
+    },
+    onError() {
+      $('netdot').className = 'dot off';
+      $('netlabel').textContent = 'connection problem — reload';
+    },
+    onCount() { renderPill(); },
+    onMessage(uid, m) {
+      if (m.t === 'hello') {
+        if (!S.players.has(uid)) S.players.set(uid, blank());
+        pushTo(uid);
+        return;
+      }
+      const p = S.players.get(uid);
+      if (!p) return;
+
+      if (m.t === 'name') {
+        const name = String(m.name || '').trim().slice(0, 18);
+        if (!name) return;
+        const fresh = !p.name;
+        p.name = name;
+        if (fresh && S.phase === 'lobby') addChip(name);
+        renderPill(); renderRoster(); pushTo(uid);
+        return;
+      }
+
+      if (m.t === 'wager' && S.phase === 'wager') {
+        const max = Math.max(0, p.score);
+        p.wager = Math.max(0, Math.min(max, Math.round(Number(m.amount) || 0)));
+        p.staked = true;
+        renderPill(); pushTo(uid);
+        if (allStaked()) { /* host still advances manually */ }
+        return;
+      }
+
+      if (m.t === 'answer' && S.phase === 'question') {
+        if (p.choice !== null) return;                    // locked in, no changes
+        const n = opts(DECK[S.i]).length;
+        const c = Number(m.choice);
+        if (!Number.isInteger(c) || c < 0 || c >= n) return;
+        p.choice = c;
+        p.at = Date.now();
+        renderCount(); pushTo(uid);
+        if (everyoneAnswered()) setTimeout(() => { if (S.phase === 'question') reveal(); }, 600);
+      }
+    }
+  });
+
+  function blank() { return { name: '', score: SEED, choice: null, at: 0, delta: 0, wager: 0, staked: false }; }
+  const named = () => [...S.players.entries()].filter(([, p]) => p.name);
+  const everyoneAnswered = () => named().length > 0 && named().every(([, p]) => p.choice !== null);
+  const allStaked = () => named().length > 0 && named().every(([, p]) => p.staked);
+
+  // ---------- push state to phones ----------
+  function ranked() {
+    return named().sort((a, b) => b[1].score - a[1].score || a[1].name.localeCompare(b[1].name));
+  }
+
+  function pushAll() { for (const [uid] of S.players) pushTo(uid); }
+
+  function pushTo(uid) {
+    const p = S.players.get(uid);
+    if (!p) return;
+    const q = S.i >= 0 ? DECK[S.i] : null;
+    const board = ranked();
+    const rank = board.findIndex(([u]) => u === uid) + 1;
+
+    const msg = {
+      t: 'state',
+      phase: S.phase,
+      named: !!p.name,
+      name: p.name,
+      score: p.score,
+      rank: rank || null,
+      of: board.length,
+      total: DECK.length,
+      index: S.i + 1
+    };
+
+    if (S.phase === 'intro') {
+      msg.roundTitle = q ? q.roundTitle : '';
+      msg.blurb = ROUNDS[q ? q.round : 0].blurb;
+    }
+    if (S.phase === 'wager') {
+      msg.max = Math.max(0, p.score);
+      msg.wager = p.wager;
+      msg.staked = p.staked;
+    }
+    if (S.phase === 'question') {
+      msg.labels = opts(q).map((_, k) => q.type === 'tf' ? TF[k] : KEYS[k]);
+      msg.kind = q.type;
+      msg.choice = p.choice;
+      msg.endsIn = Math.max(0, S.deadline - Date.now());
+      msg.wagering = q.wager;
+      msg.wager = p.wager;
+    }
+    if (S.phase === 'reveal') {
+      msg.answer = q.answer;
+      msg.choice = p.choice;
+      msg.correct = p.choice === q.answer;
+      msg.delta = p.delta;
+      msg.answerText = opts(q)[q.answer];
+      msg.wagering = q.wager;
+      msg.wager = p.wager;
+    }
+    if (S.phase === 'leaderboard' || S.phase === 'final') {
+      msg.top = board.slice(0, 5).map(([, x]) => ({ name: x.name, score: x.score }));
+      msg.final = S.phase === 'final';
+    }
+    net.send(uid, msg);
+  }
+
+  // ---------- phases ----------
+  function show(sec) {
+    ['s-lobby', 's-intro', 's-q', 's-lb'].forEach(k => $(k).classList.toggle('hide', k !== sec));
+  }
+
+  function goIntro(i) {
+    S.i = i;
+    S.phase = 'intro';
+    const q = DECK[i];
+    $('intro-kicker').textContent = 'Round ' + (q.round + 1) + ' of ' + ROUNDS.length;
+    $('intro-title').textContent = q.roundTitle.replace(/^Round \d+ — /, '');
+    $('intro-blurb').textContent = ROUNDS[q.round].blurb;
+    show('s-intro');
+    $('btn-main').textContent = q.wager ? 'Take wagers' : 'First question';
+    pushAll();
+  }
+
+  function goWager() {
+    S.phase = 'wager';
+    for (const [, p] of S.players) { p.wager = 0; p.staked = false; }
+    $('intro-kicker').textContent = 'Final Virome';
+    $('intro-title').textContent = 'Place your wagers';
+    $('intro-blurb').textContent = 'Stake any part of your score on your phone. Right doubles it. Wrong loses it.';
+    show('s-intro');
+    $('btn-main').textContent = 'Reveal the question';
+    pushAll();
+  }
+
+  function goQuestion(i) {
+    S.i = i;
+    S.phase = 'question';
+    const q = DECK[i];
+    for (const [, p] of S.players) { p.choice = null; p.at = 0; p.delta = 0; }
+
+    $('q-ix').textContent = 'Question ' + (i + 1) + ' of ' + DECK.length;
+    $('q-round').textContent = q.roundTitle;
+    $('q-text').textContent = q.q;
+    $('q-why').classList.add('hide');
+    $('q-talk').classList.add('hide');
+    $('q-barrow').classList.remove('hide');
+
+    const list = opts(q);
+    const box = $('q-choices');
+    box.className = 'choices' + (q.type === 'tf' ? ' tf' : '');
+    box.innerHTML = '';
+    list.forEach((text, k) => {
+      const el = document.createElement('div');
+      el.className = 'choice';
+      el.dataset.k = k;
+      el.innerHTML = '<span class="key"></span><span class="txt"></span>';
+      el.querySelector('.key').textContent = q.type === 'tf' ? TF[k][0] : KEYS[k];
+      el.querySelector('.txt').textContent = text;
+      box.appendChild(el);
+    });
+
+    S.deadline = Date.now() + q.seconds * 1000;
+    startTimer(q.seconds * 1000);
+    renderCount();
+    show('s-q');
+    $('btn-main').textContent = 'Reveal answer';
+    pushAll();
+  }
+
+  function startTimer(ms) {
+    clearInterval(S.tick);
+    const bar = $('q-timer');
+    const fill = bar.querySelector('i');
+    const total = ms;
+    S.tick = setInterval(() => {
+      const left = Math.max(0, S.deadline - Date.now());
+      fill.style.width = (left / total * 100) + '%';
+      bar.classList.toggle('low', left < total * 0.3);
+      if (left <= 0) { clearInterval(S.tick); if (S.phase === 'question') reveal(); }
+    }, 200);
+  }
+
+  function reveal() {
+    clearInterval(S.tick);
+    S.phase = 'reveal';
+    const q = DECK[S.i];
+    const total = q.seconds * 1000;
+
+    for (const [, p] of S.players) {
+      if (!p.name) continue;
+      const right = p.choice === q.answer;
+      if (q.wager) {
+        p.delta = right ? p.wager : -p.wager;
+      } else if (right) {
+        const left = Math.max(0, S.deadline - p.at);
+        p.delta = 1000 + Math.round(500 * (left / total));
+      } else {
+        p.delta = 0;
+      }
+      p.score = Math.max(0, p.score + p.delta);
+    }
+
+    [...$('q-choices').children].forEach(el => {
+      const k = Number(el.dataset.k);
+      if (k === q.answer) el.classList.add('correct');
+      else el.classList.add('dim');
+    });
+
+    $('q-barrow').classList.add('hide');
+    const why = $('q-why');
+    why.innerHTML = '';
+    why.append(document.createTextNode(q.why));
+    const cite = document.createElement('span');
+    cite.className = 'cite';
+    cite.textContent = q.cite;
+    why.appendChild(cite);
+    why.classList.remove('hide');
+
+    if (q.talk) {
+      const t = $('q-talk');
+      t.innerHTML = '<span>Discussion</span>';
+      t.append(document.createTextNode(q.talk));
+      t.classList.remove('hide');
+    }
+
+    $('btn-main').textContent = q.last ? 'Scores' : 'Next question';
+    pushAll();
+  }
+
+  function goLeaderboard(final) {
+    S.phase = final ? 'final' : 'leaderboard';
+    const board = ranked();
+    $('lb-title').textContent = final ? 'Final scores' : 'Leaderboard';
+    const list = $('lb-list');
+    list.innerHTML = '';
+    if (!board.length) {
+      list.innerHTML = '<div class="muted" style="font-size:20px">No players joined.</div>';
+    }
+    board.forEach(([, p], ix) => {
+      const row = document.createElement('div');
+      row.className = 'lb-row' + (ix === 0 ? ' top' : '');
+      const r = document.createElement('div');
+      r.className = 'rank';
+      r.textContent = (ix === 0 && final ? '🏆' : '#' + (ix + 1));
+      const n = document.createElement('div');
+      n.textContent = p.name;
+      if (p.delta > 0) {
+        const d = document.createElement('span');
+        d.className = 'delta';
+        d.textContent = '+' + p.delta;
+        n.appendChild(d);
+      } else if (p.delta < 0) {
+        const d = document.createElement('span');
+        d.className = 'delta';
+        d.style.color = 'var(--bad)';
+        d.textContent = String(p.delta);
+        n.appendChild(d);
+      }
+      const s = document.createElement('div');
+      s.className = 'score';
+      s.textContent = p.score.toLocaleString();
+      row.append(r, n, s);
+      list.appendChild(row);
+    });
+    show('s-lb');
+    $('btn-main').textContent = final ? 'Back to start' : 'Next round';
+    pushAll();
+  }
+
+  // ---------- the one advance button ----------
+  function advance() {
+    const q = S.i >= 0 ? DECK[S.i] : null;
+
+    switch (S.phase) {
+      case 'lobby':
+        goIntro(START);
+        break;
+      case 'intro':
+        if (q.wager) goWager(); else goQuestion(S.i);
+        break;
+      case 'wager':
+        goQuestion(S.i);
+        break;
+      case 'question':
+        reveal();
+        break;
+      case 'reveal':
+        if (q.last) goLeaderboard(S.i === DECK.length - 1);
+        else goQuestion(S.i + 1);
+        break;
+      case 'leaderboard':
+        goIntro(S.i + 1);
+        break;
+      case 'final':
+        location.reload();
+        break;
+    }
+  }
+
+  // ---------- small renders ----------
+  function renderPill() {
+    const n = named().length;
+    $('playerpill').textContent = n + (n === 1 ? ' player' : ' players');
+    $('q-total').textContent = n;
+  }
+  function renderCount() {
+    $('q-count').textContent = named().filter(([, p]) => p.choice !== null).length;
+    renderPill();
+  }
+  function renderRoster() {
+    if (S.phase !== 'lobby') return;
+    $('roster').innerHTML = '';
+    named().forEach(([, p]) => addChip(p.name, true));
+  }
+  function addChip(name, quiet) {
+    if (S.phase !== 'lobby') return;
+    if (!quiet && [...$('roster').children].some(c => c.textContent === name)) return;
+    const c = document.createElement('div');
+    c.className = 'chip';
+    c.textContent = name;
+    $('roster').appendChild(c);
+  }
+
+  // ---------- controls ----------
+  $('btn-main').onclick = advance;
+  $('btn-skip').onclick = () => {
+    if (S.phase === 'question') { reveal(); return; }
+    if (S.phase === 'reveal' || S.phase === 'intro') {
+      const q = DECK[S.i];
+      if (S.i < DECK.length - 1 && !q.last) goQuestion(S.i + 1);
+      else goLeaderboard(S.i >= DECK.length - 1);
+    }
+  };
+  $('btn-lb').onclick = () => { if (S.phase !== 'lobby') goLeaderboard(false); };
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space' || e.key === 'ArrowRight') { e.preventDefault(); advance(); }
+    else if (e.key === 'r' || e.key === 'R') { if (S.phase === 'question') reveal(); }
+    else if (e.key === 'l' || e.key === 'L') { if (S.phase !== 'lobby') goLeaderboard(false); }
+  });
+
+  renderPill();
+})();
+</script>
+</body>
+</html>

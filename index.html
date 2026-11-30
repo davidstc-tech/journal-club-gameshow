@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0b14">
+<title>Journal Club Gameshow</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .bar {
+    display: flex; align-items: center; gap: 10px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .bar .spacer { flex: 1; }
+  .me { font-weight: 750; font-size: 16px; }
+  .sc { font-weight: 850; font-variant-numeric: tabular-nums; font-size: 18px; }
+  .sc small { color: var(--muted); font-weight: 600; font-size: 12px; display: block; text-align: right; letter-spacing: .08em; text-transform: uppercase; }
+
+  main {
+    flex: 1;
+    padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column;
+  }
+  .center { flex: 1; display: grid; place-content: center; text-align: center; gap: 14px; }
+  .center h2 { font-size: 27px; }
+  .center p { color: var(--muted); font-size: 17px; line-height: 1.5; margin: 0; max-width: 32ch; }
+
+  .big { font-size: 56px; line-height: 1; font-weight: 850; }
+
+  /* name form */
+  .form { display: grid; gap: 14px; max-width: 420px; margin: 0 auto; width: 100%; }
+  .form h2 { font-size: 25px; text-align: center; }
+  .form p { color: var(--muted); font-size: 15px; text-align: center; margin: 0 0 4px; }
+  .form button { padding: 17px; font-size: 18px; }
+
+  /* answer pad */
+  .pad { display: grid; gap: 12px; flex: 1; align-content: center; }
+  .pad.four { grid-template-rows: repeat(4, minmax(68px, 1fr)); }
+  .pad.two { grid-template-rows: repeat(2, minmax(100px, 1fr)); }
+  .ans {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    border-radius: 20px; font-size: 30px; font-weight: 850; color: #0a0b14;
+    border: 0; width: 100%; height: 100%;
+    box-shadow: 0 8px 22px rgba(0,0,0,.35);
+  }
+  .ans[data-k="0"] { background: var(--a); }
+  .ans[data-k="1"] { background: var(--b); }
+  .ans[data-k="2"] { background: var(--c); }
+  .ans[data-k="3"] { background: var(--d); }
+  .ans.faded { opacity: .22; }
+  .ans.picked { outline: 5px solid #fff; outline-offset: -5px; }
+
+  .qhint { text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 14px; line-height: 1.4; }
+  .qhint b { color: var(--ink); }
+
+  /* result */
+  .result { flex: 1; display: grid; place-content: center; text-align: center; gap: 12px; }
+  .verdict { font-size: 40px; font-weight: 850; }
+  .verdict.ok { color: var(--ok); }
+  .verdict.no { color: var(--bad); }
+  .delta { font-size: 30px; font-weight: 800; }
+  .answertext {
+    margin-top: 6px; padding: 16px 18px; border-radius: 16px;
+    background: var(--panel); border: 1px solid var(--line);
+    font-size: 16px; line-height: 1.4; max-width: 34ch;
+  }
+  .answertext span { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-2); font-weight: 800; margin-bottom: 6px; }
+
+  /* wager */
+  .wager { display: grid; gap: 18px; max-width: 420px; margin: auto; width: 100%; text-align: center; }
+  .wager h2 { font-size: 25px; }
+  .wager .amount { font-size: 52px; font-weight: 850; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 36px; }
+  .quick { display: flex; gap: 8px; }
+  .quick button { flex: 1; padding: 12px 0; font-size: 15px; }
+
+  .lbmini { display: grid; gap: 8px; width: 100%; max-width: 420px; margin: 18px auto 0; }
+  .lbmini div {
+    display: flex; justify-content: space-between; gap: 12px;
+    padding: 12px 16px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; font-size: 16px;
+  }
+  .lbmini div.me { border-color: var(--accent); }
+  .lbmini b { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="pill"><i class="dot" id="dot"></i><span id="netlabel">connecting…</span></span>
+  <div class="spacer"></div>
+  <span class="me" id="me"></span>
+  <span class="sc" id="sc"></span>
+</div>
+
+<main id="main">
+  <div class="center">
+    <h2>Connecting…</h2>
+    <p>Finding the game. Keep this page open.</p>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="net.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const main = $('main');
+  const KEYS = ['A', 'B', 'C', 'D'];
+
+  const params = new URLSearchParams(location.search);
+  let code = (params.get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  let link = null;
+  let st = null;
+  let myName = '';
+  let sentChoice = null;
+  let localDeadline = 0;
+  let ticker = null;
+
+  try { myName = localStorage.getItem('jcpv-name') || ''; } catch (e) {}
+
+  // ---------- no room code: ask for one ----------
+  if (!code) { askCode(); } else { connect(); }
+
+  function askCode() {
+    main.innerHTML = `
+      <div class="form">
+        <h2>Enter the room code</h2>
+        <p>It is on the big screen.</p>
+        <input id="cin" maxlength="6" autocapitalize="characters" autocomplete="off"
+               spellcheck="false" placeholder="ABCD"
+               style="text-align:center;font-size:34px;letter-spacing:.3em;font-weight:800">
+        <button class="btn-primary" id="cgo">Join</button>
+      </div>`;
+    const go = () => {
+      const v = $('cin').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (v.length < 3) return;
+      code = v;
+      history.replaceState(null, '', '?r=' + code);
+      connect();
+    };
+    $('cgo').onclick = go;
+    $('cin').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    $('cin').focus();
+  }
+
+  // ---------- transport ----------
+  function connect() {
+    renderWaiting('Connecting…', 'Finding room ' + code + '.');
+    link = Net.join(code, {
+      onOpen() {
+        $('dot').className = 'dot live';
+        $('netlabel').textContent = 'connected';
+        if (myName) link.send({ t: 'name', name: myName });
+      },
+      onClose() {
+        $('dot').className = 'dot off';
+        $('netlabel').textContent = 'reconnecting…';
+      },
+      onNoHost() {
+        $('dot').className = 'dot off';
+        $('netlabel').textContent = 'no host yet';
+      },
+      onMessage(m) { if (m.t === 'state') onState(m); }
+    });
+  }
+
+  // ---------- render on each state push ----------
+  function onState(m) {
+    const prev = st;
+    st = m;
+
+    $('me').textContent = m.name || '';
+    $('sc').innerHTML = m.named
+      ? '<small>' + (m.rank ? '#' + m.rank + ' of ' + m.of : 'score') + '</small>' + m.score.toLocaleString()
+      : '';
+
+    if (!m.named) { renderName(); return; }
+
+    const changed = !prev || prev.phase !== m.phase || prev.index !== m.index;
+
+    switch (m.phase) {
+      case 'lobby':
+        renderWaiting("You're in, " + m.name + '.', 'Look up at the screen — we start in a moment.');
+        break;
+      case 'intro':
+        renderWaiting(m.roundTitle || 'Next round', m.blurb || '');
+        break;
+      case 'wager':
+        if (changed) renderWager();
+        break;
+      case 'question':
+        if (changed) { sentChoice = null; renderPad(); }
+        else if (m.choice !== null && sentChoice === null) { sentChoice = m.choice; renderPad(); }
+        break;
+      case 'reveal':
+        renderResult();
+        break;
+      case 'leaderboard':
+      case 'final':
+        renderBoard();
+        break;
+    }
+  }
+
+  // ---------- name ----------
+  function renderName() {
+    if (main.dataset.view === 'name') return;
+    main.dataset.view = 'name';
+    main.innerHTML = `
+      <div class="form">
+        <h2>Pick a name</h2>
+        <p>It goes on the leaderboard. Keep it clean.</p>
+        <input id="nin" maxlength="18" autocomplete="off" placeholder="Your name">
+        <button class="btn-primary" id="ngo">I'm in</button>
+      </div>`;
+    $('nin').value = myName;
+    const go = () => {
+      const v = $('nin').value.trim().slice(0, 18);
+      if (!v) return;
+      myName = v;
+      try { localStorage.setItem('jcpv-name', v); } catch (e) {}
+      link.send({ t: 'name', name: v });
+      renderWaiting("You're in, " + v + '.', 'Look up at the screen.');
+    };
+    $('ngo').onclick = go;
+    $('nin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  }
+
+  // ---------- waiting / info ----------
+  function renderWaiting(h, p) {
+    main.dataset.view = 'wait';
+    clearInterval(ticker);
+    main.innerHTML = '<div class="center"><h2></h2><p></p></div>';
+    main.querySelector('h2').textContent = h;
+    main.querySelector('p').textContent = p;
+  }
+
+  // ---------- answer pad ----------
+  function renderPad() {
+    main.dataset.view = 'pad';
+    clearInterval(ticker);
+    const n = st.labels.length;
+    const locked = st.choice !== null || sentChoice !== null;
+    const pick = st.choice !== null ? st.choice : sentChoice;
+
+    main.innerHTML =
+      '<div class="qhint" id="hint"></div>' +
+      '<div class="pad ' + (n === 2 ? 'two' : 'four') + '" id="pad"></div>';
+
+    const hint = $('hint');
+    if (locked) {
+      hint.innerHTML = '<b>Locked in.</b> Watch the screen.';
+    } else if (st.wagering) {
+      hint.innerHTML = '<b>' + st.wager.toLocaleString() + '</b> points on the line. Read the screen, then answer.';
+    } else {
+      hint.innerHTML = 'Answer on the screen — <b>faster is worth more</b>.';
+    }
+
+    const pad = $('pad');
+    st.labels.forEach((lab, k) => {
+      const b = document.createElement('button');
+      b.className = 'ans';
+      b.dataset.k = k;
+      b.textContent = lab;
+      if (locked) {
+        b.disabled = true;
+        if (k === pick) b.classList.add('picked'); else b.classList.add('faded');
+      } else {
+        b.onclick = () => {
+          sentChoice = k;
+          link.send({ t: 'answer', choice: k });
+          if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+          renderPad();
+        };
+      }
+      pad.appendChild(b);
+    });
+
+    if (!locked && st.endsIn > 0) {
+      localDeadline = Date.now() + st.endsIn;
+      ticker = setInterval(() => {
+        const left = Math.ceil((localDeadline - Date.now()) / 1000);
+        if (left <= 0) { clearInterval(ticker); return; }
+        if (left <= 5 && main.dataset.view === 'pad' && sentChoice === null) {
+          hint.innerHTML = '<b>' + left + 's</b> left';
+        }
+      }, 250);
+    }
+  }
+
+  // ---------- reveal ----------
+  function renderResult() {
+    main.dataset.view = 'res';
+    clearInterval(ticker);
+    const ok = st.correct;
+    const noAnswer = st.choice === null;
+
+    main.innerHTML = `
+      <div class="result">
+        <div class="verdict ${ok ? 'ok' : 'no'}" id="v"></div>
+        <div class="delta" id="d"></div>
+        <div class="answertext" id="a"><span>Correct answer</span></div>
+      </div>`;
+
+    $('v').textContent = noAnswer ? 'No answer' : (ok ? 'Correct' : 'Not quite');
+    const d = st.delta;
+    $('d').textContent = d > 0 ? '+' + d.toLocaleString() : (d < 0 ? d.toLocaleString() : '+0');
+    $('d').style.color = d > 0 ? 'var(--ok)' : (d < 0 ? 'var(--bad)' : 'var(--muted)');
+    $('a').append(document.createTextNode(
+      (st.labels ? '' : '') + (st.answerText || '')
+    ));
+  }
+
+  // ---------- leaderboard ----------
+  function renderBoard() {
+    main.dataset.view = 'lb';
+    clearInterval(ticker);
+    const top = st.top || [];
+    main.innerHTML = `
+      <div class="center" style="flex:0;margin-bottom:4px">
+        <h2 id="lh"></h2>
+        <p id="lp"></p>
+      </div>
+      <div class="lbmini" id="lm"></div>`;
+    $('lh').textContent = st.final ? 'Final scores' : 'Leaderboard';
+    $('lp').textContent = st.rank
+      ? 'You are #' + st.rank + ' of ' + st.of + ' with ' + st.score.toLocaleString() + '.'
+      : '';
+    const lm = $('lm');
+    top.forEach((p, i) => {
+      const row = document.createElement('div');
+      if (p.name === st.name) row.className = 'me';
+      const a = document.createElement('span');
+      a.textContent = '#' + (i + 1) + '  ' + p.name;
+      const b = document.createElement('b');
+      b.textContent = p.score.toLocaleString();
+      row.append(a, b);
+      lm.appendChild(row);
+    });
+  }
+
+  // ---------- wager ----------
+  function renderWager() {
+    main.dataset.view = 'wg';
+    clearInterval(ticker);
+    const max = Math.max(0, st.max || 0);
+
+    if (st.staked) {
+      renderWaiting('Wager locked: ' + (st.wager || 0).toLocaleString(), 'Waiting for the question.');
+      return;
+    }
+    if (max === 0) {
+      link.send({ t: 'wager', amount: 0 });
+      renderWaiting('Nothing to wager', 'Answer anyway — a right answer still counts.');
+      return;
+    }
+
+    main.innerHTML = `
+      <div class="wager">
+        <h2>Final Virome</h2>
+        <p class="muted" style="margin:0">Stake up to ${max.toLocaleString()}. Right doubles it, wrong loses it.</p>
+        <div class="amount" id="wa">0</div>
+        <input type="range" id="wr" min="0" max="${max}" step="${Math.max(1, Math.round(max / 100))}" value="0">
+        <div class="quick">
+          <button class="btn-ghost" data-f="0">Nothing</button>
+          <button class="btn-ghost" data-f="0.5">Half</button>
+          <button class="btn-ghost" data-f="1">All in</button>
+        </div>
+        <button class="btn-primary" id="wgo" style="padding:17px;font-size:18px">Lock it in</button>
+      </div>`;
+
+    const r = $('wr'), a = $('wa');
+    const paint = () => { a.textContent = Number(r.value).toLocaleString(); };
+    r.oninput = paint;
+    main.querySelectorAll('[data-f]').forEach(b => {
+      b.onclick = () => { r.value = Math.round(max * Number(b.dataset.f)); paint(); };
+    });
+    $('wgo').onclick = () => {
+      link.send({ t: 'wager', amount: Number(r.value) });
+      renderWaiting('Wager locked: ' + Number(r.value).toLocaleString(), 'Waiting for the question.');
+    };
+    paint();
+  }
+})();
+</script>
+</body>
+</html>

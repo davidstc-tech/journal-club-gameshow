@@ -1,0 +1,159 @@
+:root {
+  --bg: #0a0b14;
+  --bg-2: #121426;
+  --panel: #171a30;
+  --line: #262a4a;
+  --ink: #f2f3fb;
+  --muted: #9ba2c8;
+  --accent: #7c5cff;
+  --accent-2: #00d5c8;
+  --ok: #19c37d;
+  --bad: #ff4d6d;
+  --a: #ff5c8a;
+  --b: #3aa0ff;
+  --c: #ffb020;
+  --d: #28c99a;
+  --radius: 18px;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(1100px 700px at 12% -10%, #241a52 0%, transparent 60%),
+    radial-gradient(900px 600px at 100% 0%, #0d3b4a 0%, transparent 55%),
+    var(--bg);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { margin: 0; line-height: 1.12; letter-spacing: -.02em; }
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 12px 18px;
+  transition: transform .12s ease, filter .12s ease, background .12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+button:hover:not(:disabled) { filter: brightness(1.12); }
+button:active:not(:disabled) { transform: translateY(1px) scale(.995); }
+button:disabled { opacity: .45; cursor: default; }
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), #a07cff);
+  font-weight: 650;
+  box-shadow: 0 10px 28px rgba(124, 92, 255, .35);
+}
+.btn-ghost { background: transparent; border: 1px solid var(--line); }
+
+input {
+  font: inherit;
+  color: var(--ink);
+  background: #0e1024;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  width: 100%;
+}
+input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.hide { display: none !important; }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .04);
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.live { background: var(--ok); box-shadow: 0 0 0 4px rgba(25, 195, 125, .18); }
+.dot.off { background: var(--bad); }
+
+/* ---------- answer tiles ---------- */
+.choices { display: grid; gap: 14px; }
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  padding: 20px 22px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 20px;
+  line-height: 1.3;
+  width: 100%;
+}
+.choice .key {
+  flex: 0 0 auto;
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  font-weight: 800;
+  color: #0a0b14;
+  font-size: 19px;
+}
+.choice[data-k="0"] .key { background: var(--a); }
+.choice[data-k="1"] .key { background: var(--b); }
+.choice[data-k="2"] .key { background: var(--c); }
+.choice[data-k="3"] .key { background: var(--d); }
+.choice.correct { border-color: var(--ok); background: rgba(25, 195, 125, .14); }
+.choice.wrong { border-color: var(--bad); background: rgba(255, 77, 109, .12); }
+.choice.dim { opacity: .4; }
+
+/* ---------- timer ---------- */
+.timer {
+  height: 10px;
+  border-radius: 999px;
+  background: #1b1e38;
+  overflow: hidden;
+}
+.timer > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  transition: width .25s linear;
+}
+.timer.low > i { background: linear-gradient(90deg, #ff9f1c, var(--bad)); }
+
+/* ---------- leaderboard ---------- */
+.lb { display: grid; gap: 10px; }
+.lb-row {
+  display: grid;
+  grid-template-columns: 54px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 20px;
+}
+.lb-row .rank { color: var(--muted); font-weight: 800; font-variant-numeric: tabular-nums; }
+.lb-row .score { font-weight: 800; font-variant-numeric: tabular-nums; }
+.lb-row.top { border-color: var(--accent); background: linear-gradient(135deg, rgba(124, 92, 255, .18), var(--panel)); }
+.lb-row .delta { color: var(--ok); font-size: 15px; font-weight: 700; margin-left: 10px; }
+
+.muted { color: var(--muted); }
+.mono { font-variant-numeric: tabular-nums; }
